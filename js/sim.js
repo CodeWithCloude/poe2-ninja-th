@@ -5,12 +5,13 @@ import { t } from "./i18n.js";
 import { OMENS, ORBS, apply, canUse, count, essencesFor, goalError, makePool, methodsFor, modText, newItem, omenFor, simulate, unknownItems } from "./craft.js";
 import { BASELINE } from "./craftbase.js";
 import { ESSENCES } from "./essences.js";
+import { modList } from "./modlist.js";
 
 const st = { cls: "Ring", base: "Sapphire Ring", ilvl: 82, mode: "play", goal: [], baseCost: 0, ...store.get("sim", {}) };
 const CATS = ["Currency", "Ritual", "Essences"];                       // หมวดที่ใช้หาราคา Orb / Omen
 const NEWCATS = ["Currency", "Ritual", "Essences"];        // หมวดที่เฝ้าดูของคราฟใหม่
 const CLASS_EN = { Warstaff: "Quarterstaff", TowerShield: "Tower Shield", CrestShield: "Crest Shield" };
-let root, D = null, pool = [], essences = [], essPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, q = "", prices = new Map(), icons = new Map();
+let root, D = null, pool = [], essences = [], essPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, q = "", all = false, prices = new Map(), icons = new Map();
 
 const save = () => store.set("sim", st);
 const priceOf = (n) => prices.get(n) ?? null;
@@ -47,14 +48,15 @@ export async function render(el) {
   const traded = new Set(S.items.map((i) => i.n));
   const list = (l) => esc(l.map(gt).join(", "));
   el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
-    <div class="tools" id="setup"></div><div class="modes" role="group"><button data-mode="play">${t("simPlay")}</button><button data-mode="plan">${t("simPlan")}</button></div><div id="sim"></div>
+    <div class="tools" id="setup"></div><div class="modes" role="group"><button data-mode="mods">${t("simMods")}</button><button data-mode="play">${t("simPlay")}</button><button data-mode="plan">${t("simPlan")}</button></div><div id="sim"></div>
     <p class="dim small">${t("simOdds")}</p><p class="dim small">${t("simData", esc(D.stamp.patch), new Date(D.stamp.date * 1000).toLocaleDateString(document.documentElement.lang === "th" ? "th-TH" : "en-GB"))}</p>
     <details class="small dim"><summary>${t("simNot")}</summary><p>${list(u.unsupported.filter((n) => traded.has(n)))}</p></details>`;
   setup();
   $(".modes", el).onclick = (e) => { const b = e.target.closest("button"); if (b) { st.mode = b.dataset.mode; save(); body(); } };
   $("#sim", el).onclick = onClick;
   $("#sim", el).onchange = onChange;
-  $("#sim", el).oninput = (e) => { if (e.target.id === "mq") { q = e.target.value; $("#fams", root).innerHTML = fams(); } };
+  $("#sim", el).oninput = (e) => { if (e.target.id === "modq") { q = e.target.value; $("#modlist", root).innerHTML = mods(); }
+    else if (e.target.id === "mq") { q = e.target.value; $("#fams", root).innerHTML = fams(); } };
   body();
 }
 
@@ -74,8 +76,12 @@ function setup() {
 
 function body() {
   for (const b of root.querySelectorAll(".modes button")) b.setAttribute("aria-pressed", b.dataset.mode === st.mode);
-  $("#sim", root).innerHTML = st.mode === "play" ? play() : plan();
+  $("#sim", root).innerHTML = st.mode === "mods" ? modPage() : st.mode === "play" ? play() : plan();
 }
+
+// ---------- mod ทั้งหมด ----------
+const mods = () => modList(makePool(D.mods, D.bases.find((b) => b.n === st.base), 100), st.ilvl, essences, q, all);
+const modPage = () => `<div class="tools"><input type="search" id="modq" value="${esc(q)}" placeholder="${t("simFind")}" aria-label="${t("simFind")}"><button data-act="allmods">${t(all ? "modClose" : "modOpen")}</button></div><div id="modlist">${mods()}</div>`;
 
 // ---------- กดคราฟเอง ----------
 function itemTip() {
@@ -149,6 +155,7 @@ async function run() {
 
 function onClick(e) {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.act === "allmods") { all = !all; body(); return; }
   if (b.dataset.orb || b.dataset.ess) useOrb(b.dataset.orb || b.dataset.ess);
   else if (b.dataset.act === "undo") ({ item, used, spent, omens } = undo.pop());
   else if (b.dataset.act === "reset") fresh();

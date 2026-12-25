@@ -50,7 +50,7 @@ const addHay = () => { for (const i of S.items) i.h = hay(i.n, i.b, ...(i.mods |
 let asking = false;
 // ข้อความเกมภาษาไทย: โหลดครั้งเดียว ระหว่างรอแสดงอังกฤษไปก่อน
 async function loadThai() {
-  if (prefs.lang !== "th" || hasDict() || asking) return;
+  if (hasDict() || asking) return;      // หน้าอังกฤษก็ใช้: อ่านชื่อไทยจากเกม
   asking = true;
   try {
     setDict(await api("text")); addHay();

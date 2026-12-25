@@ -2,7 +2,8 @@
 import { $, S, api, change, esc, link, nameCell, num, prefs, price, savePrefs, toast, tradeUrl } from "./core.js";
 import { gt, th } from "./gametext.js";
 import { t } from "./i18n.js";
-import { fromCopied, matchScan, scanTotal } from "./match.js";
+import { readBeside, readThai } from "./thaiocr.js";
+import { covered, fromCopied, matchScan, scanTotal } from "./match.js";
 
 export const popup = location.hash === "#popup";
 const KEYS = ["", ...Array.from({ length: 9 }, (_, i) => `F${i + 2}`)];
@@ -21,15 +22,15 @@ export function render(el) {
     <label class="drop" id="drop" tabindex="0"><input type="file" accept="image/*" id="sfile" hidden>${t("scanPaste")}</label><div id="sres"></div>`;
   el.onclick = (e) => {
     if (e.target.id === "snap") desk().scan_now();
-    const o = e.target.closest("[data-off]"); if (o) { const r = cur.rows[+o.dataset.off]; r.off = !r.off; paint(); }
+    const o = e.target.closest("[data-off]"); if (o) { const r = cur.rows[+o.dataset.off]; r.off = !r.off; r.edited = true; paint(); }
   };
   el.onchange = async (e) => {
     const d = e.target.dataset;
     if (e.target.id === "skey") { prefs.scanKey = e.target.value; savePrefs(); await setKey(); render(root); }
     else if (e.target.id === "scopy") { prefs.copyPop = e.target.checked; savePrefs(); desk().copy_watch(prefs.copyPop); }
     else if (e.target.id === "sfile" && e.target.files[0]) send(e.target.files[0]);
-    else if (d.qty) { cur.rows[+d.qty].qty = Math.max(1, Math.round(+e.target.value) || 1); paint(); }
-    else if (d.pick) { const r = cur.rows[+d.pick]; r.hit = S.byKey.get(e.target.value); r.sure = true; paint(); }
+    else if (d.qty) { const r = cur.rows[+d.qty]; r.qty = Math.max(1, Math.round(+e.target.value) || 1); r.edited = true; paint(); }
+    else if (d.pick) { const r = cur.rows[+d.pick]; r.hit = S.byKey.get(e.target.value); r.sure = r.edited = true; paint(); }
   };
   const drop = $("#drop", el);
   if (drop) {
@@ -68,16 +69,30 @@ export async function open(id) {
   const mine = ++job; stay();
   cur = { id, rows: [], data: {}, busy: true }; paint();
   const step = async (path) => { try { return await api(path, { id }); } catch (e) { return { err: e.known ? e.message : t("offline") }; } };
-  const names = step("scan-names").then((d) => { if (mine === job) { Object.assign(cur.data, d, { err: undefined }); cur.nameErr = d.err; redo(); } });
+  const url = `/api/shot/${id}`;
+  const names = step("scan-names").then((d) => { if (mine === job) { Object.assign(cur.data, d, { err: undefined }); cur.nameErr = d.err; redo(); } return d; });
   let d = await step("scan-pictures");
   while (d.wait && mine === job) { cur.wait = d.wait; paint(); await new Promise((r) => setTimeout(r, 1500)); d = await step("scan-pictures"); }
-  await names;
   if (mine !== job) return;
-  cur.data.hits = d.hits || []; cur.picErr = d.err; cur.busy = false; cur.wait = 0; redo();
+  const hits = cur.data.hits = d.hits || []; cur.picErr = d.err; cur.wait = 0; redo();
+  // อ่านไทยช้ากว่ารูปมาก: อ่านเฉพาะที่รูปบอกไม่ได้
+  const nm = await names, left = (nm.lines || []).filter((l) => !covered(l, hits));
+  const unsure = hits.filter((h) => h.shop && (h.weak || h.gap < 0.2)).sort((p, q) => q.s - p.s).slice(0, 18);
+  try {
+    if (mine === job && unsure.length) { await readBeside(url, unsure); if (mine === job) redo(); }
+    if (mine === job && (left.length || !hits.length)) { const l = await readThai(url, left, nm.at); if (mine === job) cur.data.thai = l; }
+  } catch { if (mine === job) cur.thErr = t("scanThErr"); }
+  if (mine !== job) return;
+  cur.busy = false; redo();
+}
+// ผลทยอยมา: จำนวน/ตัวเลือก/แถวที่ผู้ใช้แก้ไปแล้วต้องอยู่
+function keepEdits(rows) {
+  for (const r of rows) { const o = cur.rows.find((x) => x.edited && x.items.some((i) => r.items.includes(i))); if (o) Object.assign(r, { qty: o.qty, off: o.off, edited: true }, r.items.includes(o.hit) ? { hit: o.hit, sure: o.sure } : {}); }
+  cur.rows = rows;
 }
 function redo() {
   if (S.ready && cur.text) { const r = fromCopied(S.items, cur.text, th); cur.rows = r?.row ? [r.row] : []; cur.none = r?.name || ""; }
-  else if (S.ready) cur.rows = matchScan(S.items, cur.data);
+  else if (S.ready) keepEdits(matchScan(S.items, cur.data, th));
   paint();
 }
 
@@ -101,7 +116,7 @@ function paint() {
   el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>`
     : cur.busy ? "" : cur.text ? `<p>${S.ready ? t("copyNone", esc(cur.none)) : t("loading")}</p>` : `<p>${t("scanNone")}</p>`}
     ${cur.busy ? `<p class="dim">${cur.wait ? t("scanIcons", num(cur.wait)) : t("scanBusy")}</p>` : ""}
-    ${cur.nameErr || cur.picErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr)}</p>` : ""}
+    ${cur.nameErr || cur.picErr || cur.thErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr || cur.thErr)}</p>` : ""}
     ${popup || !cur.rows.length || cur.text ? "" : marks()}${cur.rows.length && !cur.text ? `<p class="dim small">${t("scanNote")}</p>` : ""}`;
 }
 export function update() {

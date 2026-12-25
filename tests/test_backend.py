@@ -19,6 +19,7 @@ import history  # noqa: E402
 import icons  # noqa: E402
 import ninja  # noqa: E402
 import pob  # noqa: E402
+import stack  # noqa: E402
 import update  # noqa: E402
 
 
@@ -114,6 +115,21 @@ class Pictures(unittest.TestCase):
         self.assertTrue(all(abs(h["x"] - {"u3": 53, "u7": 210}[h["img"]]) < 5 for h in got))
         self.assertEqual([h["img"] for h in ic.find(im, 1080, at=(230, 20))], ["u7"])
         self.assertEqual(ic.find(Image.new("RGB", (300, 200), (12, 14, 40)), 1080), [])
+
+    def test_stack_count(self):
+        import numpy as np
+        from PIL import Image
+        shapes = {d: (np.array(v).reshape(9, 6), r) for d, v, r in json.loads(stack.FILE.read_text())}
+        self.assertEqual(sorted(shapes), list(range(10)))
+        for want in (7, 16, 48, 203, 159):
+            im, x = Image.new("RGB", (53, 53), (10, 12, 40)), 4
+            for c in str(want):
+                g, r = shapes[int(c)]
+                w = max(3, round(11 * r))
+                im.paste(Image.fromarray((g * 2.55).astype(np.uint8)).resize((w, 11), Image.BICUBIC).convert("RGB"), (x, 8))
+                x += w + 1
+            self.assertEqual(stack.count(im, 0, 0, 52.6), want)
+        self.assertEqual(stack.count(Image.new("RGB", (53, 53), (10, 12, 40)), 0, 0, 52.6), 0)
 
     def test_icon_size(self):
         self.assertEqual(icons.cells("https://assets.poe.ninja/x.webp", (108, 108)), (1, 1))

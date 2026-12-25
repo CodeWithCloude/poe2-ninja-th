@@ -93,3 +93,12 @@ test("จับของคราฟใหม่และกฎที่เป�
   const u = unknownItems({ ...base, "Chaos Orb": "b", "New Orb": "n" }, base, ["Hot Omen", "Chaos Orb"]);
   assert.deepEqual(u, { fresh: ["Hot Omen", "New Orb"], changed: ["Chaos Orb"], unsupported: ["Essence of X"] });
 });
+
+test("รายการ mod ทั้งหมด: นับเฉพาะที่ออกได้ โอกาสรวมเป็น 100 และแยก mod ที่มีแต่ Essence", async () => {
+  const { modRows } = await import("../js/modlist.js"), full = makePool(mods, { t: ["ring", "default"] }, 100);
+  for (const ilvl of [100, 40, 1]) {
+    const r = modRows(full, ilvl, ess), sum = r.fams.flatMap((f) => f.tiers).reduce((a, x) => a + x.p, 0);
+    assert.equal(r.live, makePool(mods, { t: ["ring", "default"] }, ilvl).length); if (r.live) assert.ok(Math.abs(sum - 100) < 1e-6);
+  }
+  assert.deepEqual(modRows(full, 100, ess).only.map((o) => o.ess), ["Ess Odd"]);
+});

@@ -6,7 +6,7 @@ import { version } from "./update.js";
 const H = [
   [["ดูราคาระหว่างเล่น", "Prices while you play"], [
     [["ชี้ไอเทมในเกมแล้วกด Ctrl+C", "Hover an item in game and press Ctrl+C"], ["ราคาขึ้นข้างเมาส์ อ่านชื่อไทยได้ และรู้จำนวนในกอง เหมาะกับดูทีละชิ้น หน้าต่างปิดเอง ถ้าอยากให้อยู่ต่อให้เอาเมาส์ไปชี้", "The price appears next to the mouse, with the stack size counted. The window closes by itself unless you hover it."]],
-    [["กดปุ่มลัดแคปจอ (ปกติ F4)", "Press the capture hotkey (F4 by default)"], ["ลากครอบของหลายชิ้นเพื่อดูราคารวม หรือคลิกชิ้นเดียว ใช้ได้กับของที่กด Ctrl+C ไม่ได้ เช่นภาพบนเว็บ ครอบเฉพาะส่วนที่อยากดู จะเร็วและแม่นกว่าครอบทั้งจอ", "Drag around several items for a total, or click one. Works on web pages too. A tight selection is faster and more accurate than the whole screen."]],
+    [["กดปุ่มลัดแคปจอ (ปกติ F4)", "Press the capture hotkey (F4 by default)"], ["ลากครอบของหลายชิ้นเพื่อดูราคารวม หรือคลิกชิ้นเดียว ใช้ได้กับของที่กด Ctrl+C ไม่ได้ เช่นรายการรางวัลที่มีแต่ชื่อ หรือภาพบนเว็บ ครอบเฉพาะส่วนที่อยากดู จะเร็วและแม่นกว่าครอบทั้งจอ", "Drag around several items for a total, or click one. Works on reward lists that only show names, and on web pages. A tight selection is faster and more accurate than the whole screen."]],
     [["ปักไว้บนสุด", "Keep on top"], ["ปุ่มมุมขวาบน ให้หน้าต่างแอปลอยเหนือเกม", "The button at the top right keeps the app above the game."]]]],
   [["คิดราคา Build", "Price a build"], [
     [["วางลิงก์ตัวละครจาก poe.ninja, ลิงก์ pobb.in หรือ PoB code", "Paste a poe.ninja character link, a pobb.in link or a PoB code"], ["ของ Rare ไม่มีราคากลาง ให้ใส่ราคาเองในช่อง ติ๊ก \"มีแล้ว\" เพื่อตัดชิ้นที่มีออกจากยอด", "Rares have no market price, so type your own. Tick items you already own to leave them out."]],
@@ -16,6 +16,7 @@ const H = [
     [["เริ่มจาก Build ที่ชอบแล้วกดทำสำเนา", "Start from a build you like, then duplicate it"], ["แก้สำเนาแล้วเปิด \"เทียบแผน\" จะเห็นว่าต้องซื้อเพิ่มอะไรและเท่าไร", "Edit the copy, then open Compare to see what you still need to buy."]],
     [["Passive Tree", "Passive tree"], ["คลิกโหนดไกล ๆ ได้เลย แอปลงแต้มตามทางสั้นสุดให้ คลิกซ้ำเพื่อถอน", "Click any node to take the shortest path to it; click again to remove."]]]],
   [["จำลองคราฟ", "Craft simulator"], [
+    [["mod ทั้งหมดที่ออกได้", "All possible mods"], ["เลือกฐานและ Item Level แล้วดู Prefix กับ Suffix ทุกตัว กดที่ mod เพื่อดูทุก Tier และ Item Level ที่ต้องใช้", "Pick a base and item level to see every prefix and suffix. Click a mod for its tiers and required levels."]],
     [["หาวิธีที่ถูกสุด", "Find the cheapest way"], ["เลือก mod ที่อยากได้ 1-3 อัน แล้วกดจำลอง ยิ่งเลือกเยอะหรือ Tier สูง ยิ่งแพงขึ้นเร็วมาก", "Pick one to three mods and simulate. More mods or higher tiers get expensive quickly."]],
     [["ตัวเลขเป็นค่าประเมิน", "The numbers are estimates"], ["เกมไม่เปิดเผยโอกาสออกของ mod ใช้เทียบว่าวิธีไหนคุ้มกว่า แล้วเผื่องบไว้", "The game does not publish mod odds. Use it to compare methods and leave some margin."]]]],
   [["ซื้อขายให้คุ้ม", "Trade smarter"], [

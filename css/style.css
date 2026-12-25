@@ -145,3 +145,4 @@ button.link { background: none; border: 0; padding: 0; color: var(--ink); text-d
 .popup header, .popup #status { display: none; } .popup main { padding: 12px; min-height: 0; } .popup .found a { display: none; } .popup .total { font-size: 30px; }
 .help { max-width: 760px; } .help section:first-child { margin-top: 0; } .help h3 { font-size: 18px; } .help dt { margin-top: 10px; } .help dd { margin: 2px 0 0; color: var(--dim); }
 #update { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 18px; background: var(--lift); border-bottom: 1px solid var(--line); } #update[hidden], .popup #update { display: none; }
+.mod { border-bottom: 1px solid #303a3c; padding: 5px 0; } .mod .m, .mod td.m { color: var(--mod); } .mod summary { list-style-position: outside; margin-left: 16px; } .mod table { margin: 6px 0; font-size: 14px; } .off { opacity: .5; } h4 { font-size: 14px; margin: 14px 0 4px; }

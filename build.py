@@ -31,7 +31,7 @@ def build():
     import clr  # noqa: F401
     import webview  # noqa: F401
     import PyInstaller.__main__
-    data = [a for src, dst in (("index.html", "."), ("css", "css"), ("js", "js"), ("app.ico", "."))
+    data = [a for src, dst in (("index.html", "."), ("css", "css"), ("js", "js"), ("app.ico", "."), ("digits.json", "."))
             for a in ("--add-data", f"{ROOT / src};{dst}")]
     PyInstaller.__main__.run([str(ROOT / "app.py"), "--name", NAME, "--windowed", "--noconfirm", "--clean", "--icon", str(ROOT / "app.ico"),
                               "--distpath", str(ROOT / "dist"), "--workpath", str(ROOT / "build"), "--specpath", str(ROOT / "build"), *data])
