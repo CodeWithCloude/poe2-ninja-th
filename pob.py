@@ -22,7 +22,7 @@ def raw_url(s):
     if m:
         return f"https://pobb.in/{m.group(1)}/raw"
     # poe.ninja เปิด /poe2/pob/raw/ ไว้ให้โปรแกรมดึง (ที่เดียวกับที่ปุ่ม pob2:// และตัว PoB ใช้)
-    m = re.match(r"(?:https?://)?(?:www\.)?poe\.ninja/poe2/([^?#\s]+)", s)
+    m = re.match(r"(?:https?://)?(?:www\.)?poe\.ninja/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?poe2/([^?#\s]+)", s, re.I)      # เปิดเว็บภาษาอื่นมีรหัสภาษาคั่น เช่น /th/poe2/
     if not m:
         return None
     p = [urllib.parse.quote(urllib.parse.unquote(x), safe="") for x in m.group(1).strip("/").split("/")]

@@ -38,6 +38,8 @@ class Pob(unittest.TestCase):
     def test_links(self):
         raw = "https://poe.ninja/poe2/pob/raw/"
         for link, want in (("https://poe.ninja/poe2/profile/A-1/lg/character/Bob", raw + "profile/code/A-1/lg/Bob"),
+                           ("https://poe.ninja/th/poe2/profile/A-1/lg/character/Bob", raw + "profile/code/A-1/lg/Bob"),
+                           ("https://poe.ninja/pt-BR/poe2/pob/ab12", raw + "ab12"),
                            ("poe.ninja/poe2/builds/lg/character/A-1/B%C3%B6b?x=1#i=0", raw + "profile/code/A-1/lg/B%C3%B6b"),
                            ("https://poe.ninja/poe2/pob/ab12", raw + "ab12"), ("https://pobb.in/u/me/xY_1", "https://pobb.in/xY_1/raw"),
                            ("https://evil.test/poe.ninja/poe2/pob/a", None), ("eNrtabc", None)):
