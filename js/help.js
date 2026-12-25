@@ -1,5 +1,7 @@
 // หน้าวิธีใช้: [ไทย, อังกฤษ]
 import { esc, prefs } from "./core.js";
+import { t } from "./i18n.js";
+import { version } from "./update.js";
 
 const H = [
   [["ดูราคาระหว่างเล่น", "Prices while you play"], [
@@ -20,12 +22,13 @@ const H = [
     [["ตั้งแจ้งเตือนในรายการโปรด", "Set alerts in the watchlist"], ["กดดาวที่ของ แล้วใส่ราคาเป้า ปิดหน้าต่างได้ แอปเฝ้าต่อข้างนาฬิกา", "Star an item and set a target price. You can close the window; the app keeps watching from the tray."]],
     [["ดูกราฟก่อนซื้อ", "Check the chart first"], ["คลิกที่ของในหน้าราคาเพื่อดูราคาย้อนหลัง ของที่ขึ้นว่า \"คนขายน้อย\" ราคาเชื่อได้ยาก", "Click an item to see its history. Prices marked as thinly traded are unreliable."]],
     [["เทียบกับเว็บเทรดก่อนขายของแพง", "Check the trade site before selling expensive items"], ["ราคาในแอปเป็นราคากลาง Unique ที่ roll สูงขายได้แพงกว่านี้", "Prices here are market averages; well-rolled uniques sell for more."]]]],
-  [["ปิดหรือย้ายเครื่อง", "Closing the app"], [
+  [["อัปเดตและปิดแอป", "Updating and closing"], [
+    [["มีเวอร์ชันใหม่จะมีแถบขึ้นด้านบน", "A bar appears when there is a new version"], ["กดอัปเดตแล้วแอปจะดาวน์โหลด ปิด และเปิดใหม่เอง ไม่กดก็ใช้ตัวเดิมต่อได้ ราคาและข้อมูลที่บันทึกไว้ไม่หาย", "Press Update and the app downloads, closes and reopens by itself. Your saved data stays."]],
     [["กด X แล้วแอปยังทำงาน", "The app keeps running after X"], ["ปิดจริงให้คลิกขวาที่ไอคอนข้างนาฬิกาแล้วเลือกปิดโปรแกรม หรือปิดการย่อได้ในแท็บรายการโปรด", "Right-click the tray icon to quit, or turn this off in the watchlist tab."]]]],
 ];
 export function render(el) {
   const l = prefs.lang === "en" ? 1 : 0;
   el.className = "page help";
-  el.innerHTML = H.map(([h, rows]) => `<section><h3>${esc(h[l])}</h3><dl>${rows.map(([a, b]) => `<dt>${esc(a[l])}</dt><dd>${esc(b[l])}</dd>`).join("")}</dl></section>`).join("");
+  el.innerHTML = H.map(([h, rows]) => `<section><h3>${esc(h[l])}</h3><dl>${rows.map(([a, b]) => `<dt>${esc(a[l])}</dt><dd>${esc(b[l])}</dd>`).join("")}</dl></section>`).join("") + (version() ? `<p class="dim small">${t("upVersion", esc(version()))}</p>` : "");
 }
 export const update = () => {};

@@ -5,6 +5,7 @@
 **เปิดใช้:** ไอคอน "POE2 Price Check" บนเดสก์ท็อป
 **แก้โค้ดแล้วสร้างแอปใหม่:** ปิดแอป แล้วรัน `python build.py` (ต้องมี `pip install pywebview pyinstaller pillow numpy`)
 ถ้า Claude เป็นคน build: รัน `python build.py --no-install` ใน Bash แล้ว `python build.py --install-only` ใน Terminal ของผู้ใช้ (แพ็กเกจกับ AppData ของสองฝั่งแยกกัน)
+**ออกเวอร์ชันใหม่:** เพิ่ม `VERSION` ใน `update.py`, build, push, `python build.py --zip` แล้ว `gh release create v<VERSION> <ไฟล์ zip>` แอปที่ติดตั้งไว้จะเห็นเอง
 **เปิดในเบราว์เซอร์ตอนแก้โค้ด:** `python server.py --port=8782`
 
 ## วิธีใช้ (ฉบับเต็มอยู่ที่ปุ่ม "วิธีใช้" ในแอป)
@@ -25,6 +26,7 @@
 | `app.py` | หน้าต่างแอป ไอคอนข้างนาฬิกา แจ้งเตือน Windows ปักไว้บนสุด |
 | `build.py` | สร้าง `.exe` แล้วติดตั้งลง `%LOCALAPPDATA%\Programs\POE2 Price Check` พร้อมทางลัด |
 | `server.py` | เซิร์ฟเวอร์ในเครื่อง พอร์ต 8772 |
+| `update.py` `js/update.js` | แอปอัปเดตตัวเองจาก GitHub Releases · เลขเวอร์ชันอยู่ที่ `VERSION` |
 | `ninja.py` | ดึงราคา แคช อัปเดตเบื้องหลัง · หมวดใหม่เพิ่มที่ `EXCHANGE` / `STASH` และชื่อใน `js/i18n.js` |
 | `gamedata.py` | ฐานไอเทม + mod จาก RePoE เช็กเวอร์ชันใหม่ทุก 6 ชั่วโมง |
 | `plandata.py` | ย่อ Passive Tree + คลาส + Gem จาก RePoE สำหรับวางแผน Build |

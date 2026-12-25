@@ -1,5 +1,6 @@
 r"""python build.py  -> สร้าง .exe แล้วติดตั้งลง %LOCALAPPDATA%\Programs พร้อมไอคอนบนเดสก์ท็อปและ Start Menu
 --no-install = สร้างอย่างเดียว · --install-only = ติดตั้งจาก dist/ ที่สร้างไว้แล้ว
+--zip = ทำไฟล์สำหรับแนบ GitHub Release จาก dist/ (แอปอัปเดตตัวเองจากไฟล์นี้)
 ต้องมี: pip install pywebview pyinstaller pillow numpy"""
 import os
 import shutil
@@ -62,8 +63,16 @@ def install():
     print("INSTALLED", target)
 
 
+def release_zip():
+    from update import VERSION
+    f = shutil.make_archive(str(ROOT / "dist" / f"POE2-Price-Check-v{VERSION}"), "zip", ROOT / "dist", NAME)
+    print("ZIP", f)
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if "--zip" in sys.argv:
+        sys.exit(release_zip())
     if "--install-only" not in sys.argv:
         icon()
         build()

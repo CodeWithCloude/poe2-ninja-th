@@ -11,6 +11,7 @@ import * as plan from "./plan.js";
 import * as prices from "./prices.js";
 import * as scan from "./scan.js";
 import * as sim from "./sim.js";
+import * as update from "./update.js";
 import * as watch from "./watch.js";
 
 const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], scan: ["tabScan", scan], cost: ["tabCost", cost], plan: ["tabPlan", plan], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert], help: ["tabHelp", help] };
@@ -59,6 +60,7 @@ async function loadThai() {
 
 async function poll() {
   loadThai();
+  if (!scan.popup) update.check();
   const league = S.league;
   if (waiting === league) return;   // รอบก่อนยังไม่เสร็จ
   waiting = league;
@@ -120,7 +122,7 @@ const desktop = () => {
   window.pywebview.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote"));
 };
 if (window.pywebview?.api?.pin) desktop(); else addEventListener("pywebviewready", desktop, { once: true });
-$("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); };
+$("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); update.paint(); };
 // app.py เรียกในหน้าต่างผลเมื่อแคปเสร็จ; ค่าตั้งอาจเปลี่ยนจากหน้าต่างหลักแล้ว
 const wake = () => {
   Object.assign(prefs, store.get("prefs", {})); setLang(prefs.lang); setThai(prefs.lang === "th"); chrome();

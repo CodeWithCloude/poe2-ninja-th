@@ -1,8 +1,12 @@
 """python -m unittest discover tests"""
 import base64
+import hashlib
+import io
+import json
 import sys
 import tempfile
 import unittest
+import zipfile
 import zlib
 from pathlib import Path
 from unittest import mock
@@ -15,6 +19,7 @@ import history  # noqa: E402
 import icons  # noqa: E402
 import ninja  # noqa: E402
 import pob  # noqa: E402
+import update  # noqa: E402
 
 
 def enc(xml):
@@ -112,6 +117,38 @@ class Pictures(unittest.TestCase):
 
     def test_icon_size(self):
         self.assertEqual(icons.cells("https://assets.poe.ninja/x.webp", (108, 108)), (1, 1))
+
+
+class Update(unittest.TestCase):
+    def setUp(self):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, "w") as z:
+            z.writestr(f"{update.NAME}/{update.NAME}.exe", "new")
+        self.zip = b.getvalue()
+
+    def release(self, tag="v99.0.0", **kw):
+        a = {"name": "a.zip", "browser_download_url": update.ASSETS + "v99.0.0/a.zip", "size": len(self.zip), "digest": "sha256:" + hashlib.sha256(self.zip).hexdigest(), **kw}
+        return json.dumps({"tag_name": tag, "assets": [a]}).encode()
+
+    def run_with(self, folder, *replies):
+        u = update.Updater(folder)
+        with mock.patch("urllib.request.urlopen", side_effect=[io.BytesIO(r) for r in replies]):
+            return u, u.info()["new"], (u.fetch() if len(replies) > 1 else None)
+
+    def test_versions(self):
+        self.assertGreater(update.key("1.10.0"), update.key("1.9.9"))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.run_with(Path(d) / "app", self.release())[1], "99.0.0")
+            self.assertIsNone(self.run_with(Path(d) / "app", self.release("v" + update.VERSION))[1])
+            self.assertIsNone(self.run_with(Path(d) / "app", self.release(browser_download_url="https://evil.test/a.zip"))[1])
+        self.assertIsNone(update.Updater(None).info()["new"])
+
+    def test_fetch_checks_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            new = self.run_with(Path(d) / "app", self.release(), self.zip)[2]
+            self.assertEqual((new / f"{update.NAME}.exe").read_text(), "new")
+            with self.assertRaises(ValueError):
+                self.run_with(Path(d) / "app", self.release(digest="sha256:" + "0" * 64), self.zip)
 
 
 class Hist(unittest.TestCase):

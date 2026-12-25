@@ -10,6 +10,7 @@
 /api/shot    (POST)    รับภาพ {png} -> {id}; GET /api/shot/<id> ได้ภาพคืน
 /api/scan-names, /api/scan-pictures (POST {id})   ชื่อ / รูปไอเทมที่เจอในภาพ (scan.py)
 /api/show    (POST)    เรียกหน้าต่างแอปที่เปิดอยู่ขึ้นมา
+/api/update            เวอร์ชันแอป + มีตัวใหม่ไหม; POST = ดาวน์โหลดแล้วอัปเดต (update.py)
 /api/quit    (POST)    ปิดแอป
 /api/pob   (POST)      ถอด PoB code / ลิงก์ pobb.in
 """
@@ -25,6 +26,7 @@ from pathlib import Path
 import gametext
 import plandata
 import pob
+import update
 from gamedata import GameData
 from history import History
 from ninja import REFRESH, Ninja
@@ -51,6 +53,7 @@ game = GameData(USER)
 plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
 thai = GameData(USER, "thai", 1, gametext.SOURCES, gametext.compact)
 on_quit = []          # app.py ใส่ฟังก์ชันปิดโปรแกรม (ตัวติดตั้งเรียกก่อนลงทับ)
+updater = update.Updater(update.installed(), lambda: [f() for f in on_quit])
 on_show = []          # app.py ใส่ฟังก์ชันเปิดหน้าต่างไว้ที่นี่
 
 
@@ -88,6 +91,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path.startswith("/api/shot/"):
                 shot = scanner.shots.get(u.path[10:])
                 return self.send(200, shot["png"], "image/png") if shot else self.send(404, {"error": "errScan"})
+            if u.path == "/api/update":
+                return self.send(200, updater.info())
             if u.path == "/api/text":
                 return self.send(200, thai.get())
             if u.path == "/api/plan":
@@ -124,6 +129,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
+        if self.path == "/api/update":
+            updater.start()
+            return self.send(200, updater.info())
         if self.path in ("/api/show", "/api/quit"):
             for f in on_show if self.path == "/api/show" else on_quit:
                 f()
