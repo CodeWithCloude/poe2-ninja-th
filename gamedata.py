@@ -1,0 +1,93 @@
+"""ข้อมูลฐานไอเทม mod และคำอธิบายของคราฟ จาก RePoE (แกะจากไฟล์เกม) เช็กเวอร์ชันใหม่เอง แล้วย่อเก็บไว้ในเครื่อง"""
+import json
+import re
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+
+from ninja import clean
+
+BASE = "https://repoe-fork.github.io/poe2/"
+UA = {"User-Agent": "poe2-ninja-th/1.0"}
+CHECK = 6 * 3600        # เช็กเวอร์ชันใหม่ทุก 6 ชั่วโมง
+FORMAT = 1              # เปลี่ยนรูปแบบไฟล์ย่อ -> เพิ่มเลขนี้
+SKIP_CLASS = {"HiddenItem", "FishingRod", "TrapTool"}
+
+
+def _open(path, method="GET"):
+    return urllib.request.urlopen(urllib.request.Request(BASE + path, headers=UA, method=method), timeout=60)
+
+
+def stamp():
+    with _open("version.txt") as r:
+        patch = r.read().decode().strip()
+    with _open("mods.min.json", "HEAD") as r:
+        date = r.headers.get("Last-Modified") or ""
+    return {"patch": patch, "date": parsedate_to_datetime(date).timestamp() if date else 0, "format": FORMAT}
+
+
+def _load(name):
+    with _open(name) as r:
+        return json.load(r)
+
+
+def compact(raw_mods, raw_items):
+    mods = []
+    for v in raw_mods.values():
+        if v.get("domain") != "item" or v.get("generation_type") not in ("prefix", "suffix") or v.get("is_essence_only"):
+            continue
+        if any(w["weight"] > 0 for w in v.get("spawn_weights", [])):
+            mods.append({"f": v.get("type") or v["groups"][0], "x": v.get("groups") or [v.get("type")], "g": v["generation_type"][0],
+                         "l": v.get("required_level", 0), "t": clean(v.get("text")),
+                         "w": [[w["tag"], w["weight"]] for w in v["spawn_weights"]]})
+    bases, items = {}, {}
+    for v in raw_items.values():
+        if v.get("release_state") != "released":
+            continue
+        name, desc = v.get("name"), clean((v.get("properties") or {}).get("description"))
+        if v.get("domain") == "item" and v["item_class"] not in SKIP_CLASS and "not_for_sale" not in v["tags"] and name:
+            bases.setdefault(name, {"n": name, "c": v["item_class"], "t": v["tags"], "l": v.get("drop_level", 0),
+                                    "i": [clean(raw_mods[i].get("text")) for i in v.get("implicits", []) if i in raw_mods]})
+        # ของที่แก้ mod บนไอเทมได้: ใช้บอกว่ามีของคราฟใหม่หรือกฎเปลี่ยน
+        if v.get("item_class") in ("StackableCurrency", "Omen") and name and re.search(r"modif|Exalted|Chaos Orb|Essence", desc, re.I):
+            items[name] = " ".join(desc.split())
+    return {"bases": sorted(bases.values(), key=lambda b: (b["c"], b["l"], b["n"])), "mods": mods, "items": items}
+
+
+class GameData:
+    def __init__(self, folder):
+        self.file = Path(folder) / "craft.json"
+        self.lock = threading.Lock()
+        self.data, self.checked = None, 0
+
+    def get(self):
+        with self.lock:
+            if self.data and time.time() - self.checked < CHECK:
+                return self.data
+            if self.data is None:
+                try:
+                    self.data = json.loads(self.file.read_text(encoding="utf-8"))
+                    if self.data["stamp"]["format"] != FORMAT:
+                        self.data = None
+                except (OSError, ValueError, KeyError):
+                    self.data = None
+            try:
+                new = stamp()
+                if self.data is None or self.data["stamp"] != new:
+                    with ThreadPoolExecutor(2) as ex:
+                        d = compact(*ex.map(_load, ("mods.min.json", "base_items.min.json")))
+                    if not d["mods"] or not d["bases"]:
+                        raise ValueError("ข้อมูลเกมว่างเปล่า รูปแบบอาจเปลี่ยน")
+                    self.data = {"stamp": new, **d}
+                    self.file.parent.mkdir(parents=True, exist_ok=True)
+                    self.file.write_text(json.dumps(self.data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                self.checked = time.time()
+            except Exception as e:  # noqa: BLE001
+                if self.data is None:
+                    raise
+                print("game data check failed, using cached copy:", ascii(e))
+                self.checked = time.time() - CHECK + 300
+            return self.data

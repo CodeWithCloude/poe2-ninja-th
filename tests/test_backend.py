@@ -9,6 +9,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+import gamedata  # noqa: E402
 import ninja  # noqa: E402
 import pob  # noqa: E402
 
@@ -47,6 +48,22 @@ class Prices(unittest.TestCase):
 
     def test_clean(self):
         self.assertEqual(ninja.clean("100% [Rune|Runes] [Fire]"), "100% Runes Fire")
+
+
+class Game(unittest.TestCase):
+    def test_rebuild_only_on_new_version_and_survives_outage(self):
+        stat = {"domain": "item", "generation_type": "prefix", "groups": ["A"], "type": "A", "required_level": 1, "text": "+(1-2) [Life|Life]",
+                "spawn_weights": [{"tag": "ring", "weight": 1}]}
+        base = {"release_state": "released", "domain": "item", "item_class": "Ring", "tags": ["ring"], "name": "R", "implicits": []}
+        files = {"mods.min.json": {"a": stat}, "base_items.min.json": {"r": base}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(gamedata, "_load", side_effect=files.get) as load, \
+                mock.patch.object(gamedata, "stamp", side_effect=[{"patch": "1", "format": 1}] * 2 + [{"patch": "2", "format": 1}, OSError()]):
+            g = gamedata.GameData(d)
+            for loads in (2, 2, 4, 4):
+                self.assertEqual(g.get()["mods"][0]["t"], "+(1-2) Life")
+                self.assertEqual(load.call_count, loads)
+                g.checked = 0
+            self.assertEqual(g.data["stamp"]["patch"], "2")
 
 
 if __name__ == "__main__":

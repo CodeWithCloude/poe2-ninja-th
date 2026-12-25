@@ -1,0 +1,164 @@
+// แท็บจำลองคราฟ: กดใช้ Orb เอง หรือให้จำลองหาวิธีที่ถูกสุด (กฎอยู่ใน craft.js)
+import { $, S, api, esc, num, price, store } from "./core.js";
+import { t } from "./i18n.js";
+import { METHODS, OMENS, ORBS, apply, canUse, count, goalError, makePool, modText, newItem, omenFor, simulate, unknownItems } from "./craft.js";
+import { BASELINE } from "./craftbase.js";
+
+const st = { cls: "Ring", base: "Sapphire Ring", ilvl: 82, mode: "play", goal: [], baseCost: 0, ...store.get("sim", {}) };
+const CATS = ["Currency", "Ritual"];                       // หมวดที่ใช้หาราคา Orb / Omen
+const NEWCATS = ["Currency", "Ritual", "Essences"];        // หมวดที่เฝ้าดูของคราฟใหม่
+const CLASS = { Warstaff: "Quarterstaff", TowerShield: "Tower Shield", CrestShield: "Crest Shield" };
+let root, D = null, pool = [], item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, q = "", prices = new Map(), icons = new Map();
+
+const save = () => store.set("sim", st);
+const priceOf = (n) => prices.get(n) ?? null;
+const line = (s) => s.split("\n").join(", ");
+const fresh = () => { item = newItem(); used = {}; spent = 0; undo = []; };
+function loadPrices() {
+  const l = S.items.filter((i) => CATS.includes(i.cat));
+  prices = new Map(l.map((i) => [i.n, i.v])); icons = new Map(l.map((i) => [i.n, i.img]));
+}
+function setBase(name) {
+  const b = D.bases.find((x) => x.n === name); if (!b) return false;
+  st.base = b.n; st.cls = b.c;
+  pool = makePool(D.mods, b, st.ilvl);
+  st.goal = st.goal.filter((g) => pool.some((f) => f.id === g.id));
+  fresh(); res = null; job++; save();
+  return true;
+}
+
+export async function render(el) {
+  root = el; el.className = "page";
+  el.innerHTML = `<p class="dim">${t("simLoading")}</p>`;
+  let d;
+  try { d = await api("craft"); } catch (e) { if (el.isConnected) el.innerHTML = `<p class="err">${esc(e.known ? e.message : t("offline"))}</p>`; return; }
+  if (!el.isConnected) return;
+  const reset = !D || D.stamp.date !== d.stamp.date || !pool.length;
+  D = d; loadPrices();
+  if (reset && !setBase(st.base)) setBase(D.bases[0].n);
+  const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n));
+  const traded = new Set(S.items.map((i) => i.n));
+  const list = (l) => esc(l.join(", "));
+  el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
+    <div class="tools" id="setup"></div><div class="modes" role="group"><button data-mode="play">${t("simPlay")}</button><button data-mode="plan">${t("simPlan")}</button></div><div id="sim"></div>
+    <p class="dim small">${t("simOdds")}</p><p class="dim small">${t("simData", esc(D.stamp.patch), new Date(D.stamp.date * 1000).toLocaleDateString(document.documentElement.lang === "th" ? "th-TH" : "en-GB"))}</p>
+    <details class="small dim"><summary>${t("simNot")}</summary><p>${list(u.unsupported.filter((n) => traded.has(n)))}</p></details>`;
+  setup();
+  $(".modes", el).onclick = (e) => { const b = e.target.closest("button"); if (b) { st.mode = b.dataset.mode; save(); body(); } };
+  $("#sim", el).onclick = onClick;
+  $("#sim", el).onchange = onChange;
+  $("#sim", el).oninput = (e) => { if (e.target.id === "mq") { q = e.target.value; $("#fams", root).innerHTML = fams(); } };
+  body();
+}
+
+function setup() {
+  const cls = [...new Set(D.bases.map((b) => b.c))];
+  const el = $("#setup", root);
+  el.innerHTML = `<select id="cls" aria-label="${t("simClass")}">${cls.map((c) => `<option value="${c}" ${c === st.cls ? "selected" : ""}>${CLASS[c] || c}</option>`).join("")}</select>
+    <select id="base" aria-label="${t("simBase")}">${D.bases.filter((b) => b.c === st.cls).map((b) => `<option ${b.n === st.base ? "selected" : ""}>${esc(b.n)}</option>`).join("")}</select>
+    <label>${t("simIlvl")} <input type="number" id="ilvl" min="1" max="100" value="${st.ilvl}" style="width:76px"></label>`;
+  el.onchange = (e) => {
+    if (e.target.id === "cls") setBase(D.bases.filter((b) => b.c === e.target.value).at(-1).n);
+    else if (e.target.id === "base") setBase(e.target.value);
+    else { st.ilvl = Math.min(100, Math.max(1, Math.round(+e.target.value) || 82)); setBase(st.base); }
+    setup(); body();
+  };
+}
+
+function body() {
+  for (const b of root.querySelectorAll(".modes button")) b.setAttribute("aria-pressed", b.dataset.mode === st.mode);
+  $("#sim", root).innerHTML = st.mode === "play" ? play() : plan();
+}
+
+// ---------- กดคราฟเอง ----------
+function itemTip() {
+  const b = D.bases.find((x) => x.n === st.base), R = { n: "c", m: "m", r: "r" }[item.rarity];
+  const mods = item.mods.toSorted((a, c) => a.fam.g.localeCompare(c.fam.g));
+  return `<div class="tip ${R}"><header>${esc(b.n)}</header>${b.i.length ? `<ul class="impl">${b.i.map((x) => `<li>${esc(line(x))}</li>`).join("")}</ul>` : ""}
+    <ul class="made">${mods.map((m) => `<li><span class="dim small">${m.fam.g === "p" ? "Prefix" : "Suffix"} T${m.tier}</span> ${esc(line(modText(m)))}${m.locked ? ` <b class="warn small">${t("simLocked")}</b>` : ""}</li>`).join("") || `<li class="dim">${t("simEmpty")}</li>`}</ul>
+    <small class="dim">Prefix ${count(item, "p")} · Suffix ${count(item, "s")}</small></div>`;
+}
+function play() {
+  const btn = (o) => {
+    const ok = canUse(o.op, item, pool, omenFor(o.op, [...omens])), p = priceOf(o.name);
+    return `<button class="orbtn" data-orb="${esc(o.name)}" ${ok ? "" : "disabled"} title="${esc(D.items[o.name] || o.name)}">${icons.get(o.name) ? `<img src="${esc(icons.get(o.name))}" alt="">` : ""}<span>${esc(o.name)}<small>${p == null ? t("simNoPrice") : price(p)}</small></span></button>`;
+  };
+  return `<div class="two sim"><div>${itemTip()}
+      <p><button data-act="undo" ${undo.length ? "" : "disabled"}>${t("simUndo")}</button> <button data-act="reset">${t("simReset")}</button></p>
+      <div class="dim">${t("simSpent")}</div><div class="total">${price(spent)}</div>
+      <p class="small dim">${Object.entries(used).map(([n, c]) => `${esc(n)} ×${c}`).join(", ")}</p>
+      ${Object.keys(used).some((n) => priceOf(n) == null) ? `<p class="small warn">${t("simUnpriced", esc(Object.keys(used).filter((n) => priceOf(n) == null).join(", ")))}</p>` : ""}</div>
+    <div><div class="orbs">${ORBS.map(btn).join("")}</div>
+      <h3>Omen</h3><p class="dim small">${t("simOmenNote")}</p>
+      <div class="omens">${OMENS.map((o) => `<label title="${esc(D.items[o.name] || "")}"><input type="checkbox" data-omen="${esc(o.name)}" ${omens.has(o.name) ? "checked" : ""}> ${esc(o.name.replace("Omen of ", ""))} <small class="dim">${priceOf(o.name) == null ? t("simNoPrice") : price(priceOf(o.name))}</small></label>`).join("")}</div></div></div>`;
+}
+function useOrb(name) {
+  const o = ORBS.find((x) => x.name === name), om = omenFor(o.op, [...omens]);
+  const before = { item: { rarity: item.rarity, mods: item.mods.map((m) => ({ ...m })) }, used: { ...used }, spent, omens: new Set(omens) };
+  if (!apply(o.op, item, pool, { min: o.min, omens: om })) return;
+  undo.push(before); if (undo.length > 100) undo.shift();
+  for (const n of [name, ...om.map((x) => x.name)]) { used[n] = (used[n] || 0) + 1; spent += priceOf(n) || 0; }
+  for (const x of om) omens.delete(x.name);
+}
+
+// ---------- หาวิธีที่ถูกสุด ----------
+const goalMods = () => st.goal.map((g) => ({ g, f: pool.find((f) => f.id === g.id) }));
+const fams = () => ["p", "s"].map((side) => `<div><h3>${side === "p" ? "Prefix" : "Suffix"}</h3>${pool.filter((f) => f.g === side && line(f.open[0].m.t).toLowerCase().includes(q.toLowerCase()))
+  .map((f) => `<button class="fam" data-fam="${esc(f.id)}" aria-pressed="${st.goal.some((g) => g.id === f.id)}">${esc(line(f.open[0].m.t))}</button>`).join("") || "–"}</div>`).join("");
+function plan() {
+  return `<section><h3>${t("simGoal")}</h3>${st.goal.length ? `<table class="goal"><tbody>${goalMods().map(({ g, f }) => `<tr><td class="dim small">${f.g === "p" ? "Prefix" : "Suffix"}</td>
+      <td><select data-goal="${esc(f.id)}" aria-label="${t("simTier")}">${f.tiers.map((m, i) => `<option value="${i + 1}" ${g.tier === i + 1 ? "selected" : ""} ${m.l > st.ilvl ? "disabled" : ""}>${t("simTierUp", i + 1, i + 1 === f.tiers.length)} ${esc(line(m.t))}${m.l > st.ilvl ? ` (ilvl ${m.l})` : ""}</option>`).join("")}</select></td>
+      <td><button class="ghost" data-fam="${esc(f.id)}">${t("remove")}</button></td></tr>`).join("")}</tbody></table>` : `<p class="dim">${t("simPick")}</p>`}
+    <div class="tools"><label>${t("simBaseCost")} <input type="number" id="bcost" min="0" step="any" value="${st.baseCost}"></label><button class="main" data-act="run">${t("simRun")}</button></div><div id="res">${results()}</div></section>
+    <section><input type="search" id="mq" value="${esc(q)}" placeholder="${t("simFind")}" aria-label="${t("simFind")}" style="width:100%"><div class="two" id="fams">${fams()}</div></section>`;
+}
+function results() {
+  if (!res) return "";
+  if (res.err) return `<p class="err">${t(res.err)}</p>`;
+  const ok = res.rows.filter((r) => r.enough && !r.missing.length).sort((a, b) => a.avg - b.avg), hard = res.rows.filter((r) => !ok.includes(r));
+  const name = (r) => { const m = METHODS.find((x) => x.id === r.id); return `${t("m_" + m.kind)}${m.kind === "alch" ? "" : ` · ${["Orb", "Greater", "Perfect"][m.lv]}`}`; };
+  return `${res.busy ? `<p class="dim">${t("simBusy")}</p>` : ""}${ok.length ? `<div class="scroll"><table><thead><tr><th>${t("simMethod")}</th><th class="num">${t("simAvg")}</th><th class="num opt">${t("simMedian")}</th><th class="num opt">${t("simP90")}</th><th class="num">${t("simBases")}</th></tr></thead><tbody>${ok.map((r, i) => `<tr><td><b>${name(r)}</b>${i || res.busy ? "" : ` <span class="up small">${t("simBest")}</span>`}<br><small class="dim">${r.used.map((u) => `${esc(u.name)} ×${num(u.n)}`).join(", ")}</small></td>
+      <td class="num price">${price(r.avg)}</td><td class="num opt">${price(r.median)}</td><td class="num opt">${price(r.p90)}</td><td class="num">${num(r.bases)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${hard.length && !res.busy ? `<p class="dim small">${hard.map((r) => `${name(r)}: ${r.missing.length ? t("simMissing", esc(r.missing.join(", "))) : t("simHard", r.wins)}`).join("<br>")}</p>` : ""}`;
+}
+async function run() {
+  const mine = ++job, err = goalError(st.goal, pool);
+  res = err ? { err } : { rows: [], busy: true };
+  const paint = () => { const el = $("#res", root); if (el) el.innerHTML = results(); };
+  paint(); if (err) return;
+  for (const m of METHODS.filter((x) => x.fits(st.goal, pool))) {
+    await new Promise((r) => setTimeout(r, 15));        // ให้หน้าจอไม่ค้างระหว่างจำลอง
+    if (mine !== job) return;
+    res.rows.push(simulate(m, pool, st.goal, priceOf, { baseCost: st.baseCost }));
+    paint();
+  }
+  res.busy = false; paint();
+}
+
+function onClick(e) {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.orb) useOrb(b.dataset.orb);
+  else if (b.dataset.act === "undo") ({ item, used, spent, omens } = undo.pop());
+  else if (b.dataset.act === "reset") fresh();
+  else if (b.dataset.act === "run") { run(); return; }
+  else if (b.dataset.fam) {
+    const id = b.dataset.fam, f = pool.find((x) => x.id === id);
+    st.goal = st.goal.some((g) => g.id === id) ? st.goal.filter((g) => g.id !== id) : [...st.goal, { id, tier: Math.max(f.open[0].tier, Math.min(3, f.tiers.length)) }];
+    res = null; job++; save();
+  }
+  const y = scrollY; body(); scrollTo(0, y);
+}
+function onChange(e) {
+  const d = e.target.dataset;
+  if (d.omen) { if (e.target.checked) omens.add(d.omen); else omens.delete(d.omen); body(); }
+  else if (d.goal) { st.goal.find((g) => g.id === d.goal).tier = +e.target.value; res = null; job++; save(); $("#res", root).innerHTML = ""; }
+  else if (e.target.id === "bcost") { st.baseCost = Math.max(0, +e.target.value || 0); res = null; job++; save(); $("#res", root).innerHTML = ""; }
+}
+
+// ราคาใหม่จาก poe.ninja: คิดยอดที่ใช้ไปและผลจำลองใหม่ให้ตรงราคาล่าสุด
+export function update() {
+  if (!D || !$("#sim", root)) return;
+  loadPrices();
+  spent = Object.entries(used).reduce((a, [n, c]) => a + (priceOf(n) || 0) * c, 0);
+  if (st.mode === "play") body(); else if (res && !res.err) run();
+}

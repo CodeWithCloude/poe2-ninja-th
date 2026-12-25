@@ -6,15 +6,17 @@ import * as convert from "./convert.js";
 import * as cost from "./cost.js";
 import * as movers from "./movers.js";
 import * as prices from "./prices.js";
+import * as sim from "./sim.js";
 import * as watch from "./watch.js";
 
-const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], cost: ["tabCost", cost], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert] };
+const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], cost: ["tabCost", cost], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert] };
 const POLL = 20000;
 let info = null, problem = "", job = 0, waiting = "";
 
 function chrome() {
   document.documentElement.lang = prefs.lang;
   document.title = $("#title").textContent = t("title");
+  $("#pin").textContent = t("pin");
   $("#lang").textContent = prefs.lang === "th" ? "EN" : "ไทย";
   $("#league").setAttribute("aria-label", t("league")); $("#unit").setAttribute("aria-label", t("unit"));
   $("#league").innerHTML = S.leagues.map((l) => `<option ${l.name === S.league ? "selected" : ""}>${esc(l.name)}</option>`).join("");
@@ -86,5 +88,13 @@ setLang(prefs.lang); chrome(); show(); status();
 $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) { prefs.tab = b.dataset.tab; savePrefs(); chrome(); show(); } };
 $("#league").onchange = (e) => setLeague(e.target.value);
 $("#unit").onchange = (e) => { prefs.unit = e.target.value; savePrefs(); show(); };
+// มีเฉพาะตอนเปิดเป็นแอป Windows (app.py)
+const desktop = () => {
+  const b = $("#pin");
+  const set = (on) => { prefs.pin = on; savePrefs(); b.setAttribute("aria-pressed", on); window.pywebview.api.pin(on); };
+  b.hidden = false; b.onclick = () => set(!prefs.pin);
+  if (prefs.pin) set(true);
+};
+if (window.pywebview?.api?.pin) desktop(); else addEventListener("pywebviewready", desktop, { once: true });
 $("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); savePrefs(); chrome(); show(); status(); };
 start();

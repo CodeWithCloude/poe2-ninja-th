@@ -1,2 +1,4 @@
 userdata/
 __pycache__/
+build/
+dist/

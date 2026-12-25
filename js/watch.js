@@ -24,7 +24,8 @@ export function runAlerts() {
     if (a.fire) {
       const msg = t("alertMsg", w.n, priceText(i.v));
       toast(msg, 30000);
-      if (globalThis.Notification?.permission === "granted") new Notification(t("title"), { body: msg });
+      if (window.pywebview?.api) window.pywebview.api.notify(t("title"), msg);
+      else if (globalThis.Notification?.permission === "granted") new Notification(t("title"), { body: msg });
     }
     w.fired = a.hit;
   }
@@ -53,7 +54,7 @@ export function update(force) {
   if (!force && a?.matches("#main input") && a.value !== a.defaultValue) return;
   const ws = list(), u = unit();
   root.innerHTML = `<h2>${t("watchTitle")}</h2><p class="dim">${t("watchNote")}</p>
-    ${globalThis.Notification?.permission === "default" ? `<p><button id="notify">${t("notifyOn")}</button></p>` : ""}
+    ${!window.pywebview && globalThis.Notification?.permission === "default" ? `<p><button id="notify">${t("notifyOn")}</button></p>` : ""}
     ${!ws.length ? `<p>${t("watchEmpty")}</p>` : `<div class="scroll"><table><thead><tr><th>${t("item")}</th><th class="num">${t("price")}</th><th class="num opt">${t("sinceAdd")}</th><th class="opt">${t("trend")}</th><th>${t("alertWhen")}</th><th></th></tr></thead>
     <tbody>${ws.map((w) => {
       const i = S.byKey.get(w.k), hit = i && checkAlert(w, i.v).hit, k = esc(w.k);

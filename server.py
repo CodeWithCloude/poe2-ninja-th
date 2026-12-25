@@ -3,9 +3,11 @@
 /api/leagues           ลีกทั้งหมด
 /api/prices?league=X   ราคาทุกหมวด (&since=<updated> ถ้ายังไม่มีของใหม่ ตอบสั้น ๆ)
 /api/classes           ความนิยมของแต่ละสาย
+/api/craft             ฐาน + mod สำหรับจำลองคราฟ (RePoE)
 /api/pob   (POST)      ถอด PoB code / ลิงก์ pobb.in
 """
 import json
+import os
 import sys
 import threading
 import urllib.parse
@@ -14,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pob
+from gamedata import GameData
 from ninja import REFRESH, Ninja
 
 ROOT = Path(__file__).resolve().parent
@@ -21,7 +24,10 @@ PORT = 8772
 URL = f"http://localhost:{PORT}/"
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
-ninja = Ninja(ROOT / "userdata" / "cache")
+# ตัว .exe เก็บข้อมูลไว้นอกโฟลเดอร์โปรแกรม build ใหม่แล้วไม่หาย
+USER = Path(os.environ["LOCALAPPDATA"]) / "POE2NinjaTH" if getattr(sys, "frozen", False) else ROOT / "userdata"
+ninja = Ninja(USER / "cache")
+game = GameData(USER)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -53,13 +59,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, ninja.leagues())
             if u.path == "/api/classes":
                 return self.send(200, ninja.classes())
+            if u.path == "/api/craft":
+                return self.send(200, game.get())
             if u.path == "/api/prices":
                 return self.prices(q)
         except (ConnectionError, BrokenPipeError):
             return None
         except Exception as e:  # noqa: BLE001
             print("ผิดพลาด:", repr(e))
-            return self.send(502, {"error": "errNinja"})
+            return self.send(502, {"error": "errCraft" if u.path == "/api/craft" else "errNinja"})
         return self.static(u.path)
 
     def prices(self, q):
