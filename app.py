@@ -1,5 +1,6 @@
 """แอป Windows: เปิดเซิร์ฟเวอร์ในตัว แล้วแสดงหน้าเดิมในหน้าต่างของแอปเอง"""
 import ctypes
+import json
 import threading
 import urllib.request
 
@@ -25,6 +26,7 @@ class Api:
         self._popup = None      # หน้าต่างผลแคปจอ
         self._over, self._hint = capture.Overlay(), ""
         self._hot = capture.Hotkey(self.scan_now)
+        self._copy = capture.CopyWatch(self._copied)
 
     def pin(self, on):
         # ตั้งค่าหน้าต่างหลังตอบกลับหน้าเว็บแล้ว ไม่งั้นสองฝั่งรอกันเอง
@@ -73,6 +75,22 @@ class Api:
     def scan_now(self):
         self._ui(lambda: self._over.open(self._hint, self._scanned))
 
+    def copy_watch(self, on):
+        self._copy.set(on)
+
+    def _copied(self, text):
+        """กด Ctrl+C ที่ไอเทม: โชว์ราคาข้างเมาส์ โดยไม่แย่งโฟกัสจากเกม"""
+        from System.Windows.Forms import Cursor, Screen
+
+        def show():
+            at, pw, ph = Cursor.Position, 400, 330
+            a, form = Screen.FromPoint(at).WorkingArea, self._popup.native
+            x = at.X + 40 if at.X + 40 + pw <= a.Right else at.X - pw - 40
+            # SWP_NOACTIVATE | SWP_SHOWWINDOW, บนสุดเสมอ
+            user32.SetWindowPos(ctypes.c_void_p(form.Handle.ToInt64()), ctypes.c_void_p(-1), x, max(a.Top, min(at.Y - 60, a.Bottom - ph)), pw, ph, 0x0050)
+        self._popup.evaluate_js(f"window.onCopied({json.dumps(text)})")
+        self._ui(show)
+
     def _scanned(self, png, height, at, near):
         """แคปเสร็จ: เปิดหน้าต่างผลข้างกรอบที่ครอบ ไม่ให้บังของ"""
         n, (x, y, w, sx, sy, sw, sh) = server.scanner.add(png, height, at), near
@@ -118,6 +136,7 @@ class Api:
         if not self._ending:
             self._ending = True
             self._hot.set("")
+            self._copy.set(False)
             self._popup.destroy()
 
     def _close(self):

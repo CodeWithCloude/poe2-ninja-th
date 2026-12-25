@@ -1,13 +1,13 @@
 // แท็บแคปจอ + หน้าต่างผลเล็กข้างเมาส์ (เปิดหน้าเดียวกันด้วย #popup)
 import { $, S, api, change, esc, link, nameCell, num, prefs, price, savePrefs, toast, tradeUrl } from "./core.js";
-import { gt } from "./gametext.js";
+import { gt, th } from "./gametext.js";
 import { t } from "./i18n.js";
-import { matchScan, scanTotal } from "./match.js";
+import { fromCopied, matchScan, scanTotal } from "./match.js";
 
 export const popup = location.hash === "#popup";
 const KEYS = ["", ...Array.from({ length: 9 }, (_, i) => `F${i + 2}`)];
 const desk = () => window.pywebview?.api;
-let root = null, cur = null, job = 0;
+let root = null, cur = null, job = 0, timer = 0;
 
 export function setKey(key = prefs.scanKey ?? "F4") {
   return desk()?.scan_key(key, t("scanHint")).then((ok) => { if (!ok) toast(t("scanKeyBad", key)); return ok; });
@@ -16,7 +16,8 @@ export function setKey(key = prefs.scanKey ?? "F4") {
 export function render(el) {
   root = el; el.className = "page scan";
   el.innerHTML = popup ? `<div id="sres"></div>` : `<h2>${t("scanTitle")}</h2><p class="dim">${t("scanHow", prefs.scanKey ?? "F4")}</p>
-    ${desk() ? `<div class="tools"><button class="main" id="snap">${t("scanGo")}</button><label>${t("scanKey")} <select id="skey">${KEYS.map((k) => `<option value="${k}" ${k === (prefs.scanKey ?? "F4") ? "selected" : ""}>${k || t("scanOff")}</option>`).join("")}</select></label></div>` : ""}
+    ${desk() ? `<div class="tools"><button class="main" id="snap">${t("scanGo")}</button><label>${t("scanKey")} <select id="skey">${KEYS.map((k) => `<option value="${k}" ${k === (prefs.scanKey ?? "F4") ? "selected" : ""}>${k || t("scanOff")}</option>`).join("")}</select></label></div>
+      <p><label><input type="checkbox" id="scopy" ${prefs.copyPop !== false ? "checked" : ""}> ${t("copySet")}</label></p>` : ""}
     <label class="drop" id="drop" tabindex="0"><input type="file" accept="image/*" id="sfile" hidden>${t("scanPaste")}</label><div id="sres"></div>`;
   el.onclick = (e) => {
     if (e.target.id === "snap") desk().scan_now();
@@ -25,6 +26,7 @@ export function render(el) {
   el.onchange = async (e) => {
     const d = e.target.dataset;
     if (e.target.id === "skey") { prefs.scanKey = e.target.value; savePrefs(); await setKey(); render(root); }
+    else if (e.target.id === "scopy") { prefs.copyPop = e.target.checked; savePrefs(); desk().copy_watch(prefs.copyPop); }
     else if (e.target.id === "sfile" && e.target.files[0]) send(e.target.files[0]);
     else if (d.qty) { cur.rows[+d.qty].qty = Math.max(1, Math.round(+e.target.value) || 1); paint(); }
     else if (d.pick) { const r = cur.rows[+d.pick]; r.hit = S.byKey.get(e.target.value); r.sure = true; paint(); }
@@ -38,16 +40,32 @@ export function render(el) {
 }
 document.addEventListener("paste", (e) => {
   const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
-  if (f && root?.isConnected && !popup) send(f);
+  if (!root?.isConnected || popup) return;
+  if (f) send(f);
+  else if (/^-{4,}/m.test(e.clipboardData?.getData("text") || "")) copied(e.clipboardData.getData("text"));
 });
 async function send(file) {
   const png = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); });
   try { open((await api("shot", { png })).id); } catch (e) { toast(e.known ? e.message : t("offline")); }
 }
 
+// ข้อความไอเทมจาก Ctrl+C ในเกม
+export function copied(text) {
+  job++; stay();
+  cur = { text, rows: [], data: {}, busy: false }; redo();
+  if (popup) hideSoon(9000);
+}
+// หน้าต่างจาก Ctrl+C ไม่ได้โฟกัส จึงปิดเอง; เอาเมาส์ไปชี้ = อยู่ต่อ
+const stay = () => clearTimeout(timer);
+const hideSoon = (ms) => { stay(); timer = setTimeout(() => desk()?.close(), ms); };
+if (popup) {
+  document.documentElement.addEventListener("pointerenter", stay);
+  document.documentElement.addEventListener("pointerleave", () => { if (cur?.text) hideSoon(2500); });
+}
+
 // มีภาพใหม่: ชื่อขึ้นก่อน (เร็ว) รูปตามมา
 export async function open(id) {
-  const mine = ++job;
+  const mine = ++job; stay();
   cur = { id, rows: [], data: {}, busy: true }; paint();
   const step = async (path) => { try { return await api(path, { id }); } catch (e) { return { err: e.known ? e.message : t("offline") }; } };
   const names = step("scan-names").then((d) => { if (mine === job) { Object.assign(cur.data, d, { err: undefined }); cur.nameErr = d.err; redo(); } });
@@ -57,7 +75,11 @@ export async function open(id) {
   if (mine !== job) return;
   cur.data.hits = d.hits || []; cur.picErr = d.err; cur.busy = false; cur.wait = 0; redo();
 }
-function redo() { if (S.ready) cur.rows = matchScan(S.items, cur.data); paint(); }
+function redo() {
+  if (S.ready && cur.text) { const r = fromCopied(S.items, cur.text, th); cur.rows = r?.row ? [r.row] : []; cur.none = r?.name || ""; }
+  else if (S.ready) cur.rows = matchScan(S.items, cur.data);
+  paint();
+}
 
 function row(r, i) {
   const opts = [...new Map(r.items.map((x) => [x.n + x.b + x.cor, x])).values()].sort((a, b) => b.v - a.v).slice(0, 60);
@@ -77,10 +99,10 @@ function paint() {
   if (!cur) { el.innerHTML = popup ? `<p class="dim">${t("scanBusy")}</p>` : ""; return; }
   const on = cur.rows.filter((r) => !r.off);
   el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>`
-    : cur.busy ? "" : `<p>${t("scanNone")}</p>`}
+    : cur.busy ? "" : cur.text ? `<p>${S.ready ? t("copyNone", esc(cur.none)) : t("loading")}</p>` : `<p>${t("scanNone")}</p>`}
     ${cur.busy ? `<p class="dim">${cur.wait ? t("scanIcons", num(cur.wait)) : t("scanBusy")}</p>` : ""}
     ${cur.nameErr || cur.picErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr)}</p>` : ""}
-    ${popup || !cur.rows.length ? "" : marks()}${cur.rows.length ? `<p class="dim small">${t("scanNote")}</p>` : ""}`;
+    ${popup || !cur.rows.length || cur.text ? "" : marks()}${cur.rows.length && !cur.text ? `<p class="dim small">${t("scanNote")}</p>` : ""}`;
 }
 export function update() {
   if (!cur) return;

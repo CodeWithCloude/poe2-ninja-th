@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { distance, matchScan, scanTotal } from "../js/match.js";
+import { distance, fromCopied, matchScan, scanTotal } from "../js/match.js";
 
 const u = (n, b, v, img, cor = false) => ({ k: n + b + cor, cat: "UniqueArmours", n, b, v, cor, img });
 const items = [u("Mageblood", "Utility Belt", 439, "mb"), u("Crown of Eyes", "Hallowed Crown", 5, "ce"), u("Crown of Eyes", "Vermeil Circlet", 2, "ce2"), u("Crown of Eyes", "Vermeil Circlet", 1, "ce2", true),
@@ -26,4 +26,17 @@ test("รูป: นับซ้ำ รูปที่เหมือนกั�
 });
 test("คลิกชิ้นเดียว: รูปมาก่อน ชื่อที่ไกลเกินไม่เอา", () => {
   assert.deepEqual(names(matchScan(items, { at: [5, 5], lines: [L("Mageblood", 0, { d: 900 }), L("Chaos Orb", 0, { d: 20 })], hits: [P("ce")] })), [["Crown of Eyes", 1, "pic"], ["Chaos Orb", 1, "name"]]);
+});
+
+test("ข้อความ Ctrl+C: ชื่อไทย จำนวนในกอง ฐาน Corrupted เลเวลหินหยาบ และของไม่มีราคา", () => {
+  const th = { "Rune A": "อักขระเอ", "Uncut Skill Gem": "หินสกิลหยาบ" }, tr = (s) => th[s] || s;
+  const all = [...items.map((i) => i.b ? { ...i, cnt: 9 } : i), { k: "u19", n: "Uncut Skill Gem (Level 19)", v: 2 }, { k: "u9", n: "Uncut Skill Gem (Level 9)", v: 1 }];
+  const f = (s) => fromCopied(all, s.replaceAll("|", "\r\n"), tr), D = "|--------|";
+  let r = f(`ชนิด: เงินตรา|ความหายาก: เงินตรา|อักขระเอ${D}ขนาดกอง: 1,204/5000${D}คำอธิบาย|`);
+  assert.deepEqual([r.row.hit.n, r.row.qty], ["Rune A", 1204]);
+  assert.equal(f(`X: Y|Crown of Eyes|Hallowed Crown${D}เกราะ: 3/4`).row.hit.v, 5);
+  assert.deepEqual([f(`X: Y|Crown of Eyes|Vermeil Circlet${D}a${D}Corrupted`).row.hit.v, f(`X: Y|Crown of Eyes|Vermeil Circlet${D}a`).row.qty], [1, 1]);
+  assert.equal(f(`X: Y|<size:37>{หินสกิลหยาบ}${D}เลเวล: 19`).row.hit.k, "u19");
+  assert.equal(f(`ชนิด: หอก|ความหายาก: แรร์|Loath Edge|Grand Spear${D}ไอเทมเลเวล: 81`).name, "Loath Edge · Grand Spear");
+  assert.equal(f("ข้อความธรรมดา"), null);
 });

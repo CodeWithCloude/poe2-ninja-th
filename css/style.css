@@ -143,3 +143,4 @@ button.link { background: none; border: 0; padding: 0; color: var(--ink); text-d
 .shot { position: relative; display: inline-block; margin-top: 14px; max-width: 100%; } .shot img { display: block; max-width: 100%; }
 .shot i { position: absolute; border: 2px solid var(--ink); } .shot b { position: absolute; left: -2px; top: 100%; background: var(--sunk); font: 13px/1.5 var(--thai); padding: 0 5px; white-space: nowrap; z-index: 1; } .shot .orb { display: inline; width: 16px; height: 16px; vertical-align: -3px; }
 .popup header, .popup #status { display: none; } .popup main { padding: 12px; min-height: 0; } .popup .found a { display: none; } .popup .total { font-size: 30px; }
+.help { max-width: 760px; } .help section:first-child { margin-top: 0; } .help h3 { font-size: 18px; } .help dt { margin-top: 10px; } .help dd { margin: 2px 0 0; color: var(--dim); }

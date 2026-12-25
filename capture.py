@@ -1,6 +1,7 @@
 """ปุ่มลัดทั้งเครื่อง + หน้าจอนิ่งให้ลากครอบ (ถ่ายภาพจออย่างเดียว ไม่ส่งปุ่มหรือแตะตัวเกม)"""
 import ctypes
 import threading
+import time
 from ctypes import wintypes
 
 user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
@@ -45,6 +46,70 @@ class Hotkey:
         if ok and ok[0]:
             self.key = key
         return bool(ok and ok[0])
+
+
+def clip_text():
+    """ข้อความใน Clipboard หรือ None"""
+    user32.GetClipboardData.restype = kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = kernel32.GlobalUnlock.argtypes = (ctypes.c_void_p,)
+    for _ in range(8):      # โปรแกรมอื่นอาจกำลังใช้ Clipboard อยู่
+        if user32.OpenClipboard(None):
+            try:
+                h = user32.GetClipboardData(13)
+                p = h and kernel32.GlobalLock(h)
+                if not p:
+                    return None
+                try:
+                    return ctypes.wstring_at(p)
+                finally:
+                    kernel32.GlobalUnlock(h)
+            finally:
+                user32.CloseClipboard()
+        time.sleep(0.02)
+    return None
+
+
+class CopyWatch:
+    """ผู้เล่นกด Ctrl+C ที่ไอเทมในเกมเอง -> callback(ข้อความ)
+    ดูเฉพาะตอนหน้าต่างเกมอยู่หน้าสุด นอกนั้นไม่อ่าน Clipboard เลย; มี Alt ด้วย = ปุ่มของ Craft Guide ไม่ยุ่ง"""
+
+    def __init__(self, callback):
+        self.callback, self.on, self.started = callback, False, False
+
+    def set(self, on):
+        self.on = bool(on)
+        if self.on and not self.started:
+            self.started = True
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    @staticmethod
+    def in_game():
+        buf = ctypes.create_unicode_buffer(64)
+        user32.GetWindowTextW(user32.GetForegroundWindow(), buf, 64)
+        return buf.value.startswith("Path of Exile")
+
+    def _loop(self):
+        def held(vk):
+            return user32.GetAsyncKeyState(vk) & 0x8000
+        seq, pressed = user32.GetClipboardSequenceNumber(), 0.0
+        while True:
+            if not self.on or not self.in_game():
+                time.sleep(0.25)
+                seq = user32.GetClipboardSequenceNumber()
+                continue
+            if held(0x11) and held(0x43) and not held(0x12):
+                pressed = time.monotonic()
+            now = user32.GetClipboardSequenceNumber()
+            if now != seq:
+                seq = now
+                if time.monotonic() - pressed < 0.8:
+                    pressed = 0.0
+                    time.sleep(0.05)
+                    text = clip_text()
+                    seq = user32.GetClipboardSequenceNumber()
+                    if text and "--------" in text and len(text) < 20000:
+                        self.callback(text)
+            time.sleep(0.03)
 
 
 class Overlay:

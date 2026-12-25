@@ -30,6 +30,25 @@ function nameOf(text, names) {
   return hit && { n: hit, qty: n };
 }
 
+// ข้อความจาก Ctrl+C ในเกม (ทุกภาษา: ดูจากโครง ไม่ดูคำ) -> {row} หรือ {name} ถ้าไม่มีราคากลาง; tr = แปลชื่ออังกฤษเป็นไทย
+export function fromCopied(items, text, tr = (s) => s) {
+  const parts = text.replace(/<[^<>]*>\{([^{}]*)\}/g, "$1").split(/^-{4,}\s*$/m).map((p) => p.split("\n").map((l) => l.trim()).filter(Boolean));
+  const head = parts[0] || [], body = parts.slice(1).flat();
+  if (parts.length < 2 || !head.length) return null;
+  const eq = (n, l) => { const x = tight(l); return !!x && (tight(n) === x || tight(tr(n)) === x); };
+  let all = [];
+  for (const l of head) if ((all = items.filter((i) => eq(i.n, l))).length) break;
+  if (!all.length) {      // หินหยาบ: ชื่อบน poe.ninja มีเลเวลต่อท้าย
+    const lv = body.map((l) => l.match(/:\s*(\d+)\s*(?:\(.*\))?$/)?.[1]).filter(Boolean);
+    all = items.filter((i) => { const m = i.n.match(/^(.*) \(Level (\d+)\)$/); return m && lv.includes(m[2]) && head.some((l) => eq(m[1], l)); });
+  }
+  if (!all.length) return { name: head.filter((l) => !l.includes(":")).join(" · ") || head.at(-1) };
+  const base = all.filter((i) => i.b && head.some((l) => eq(i.b, l))), pool = base.length ? base : all;
+  const cor = pool.filter((i) => i.cor === body.some((l) => l === "Corrupted" || (l.length < 25 && l.includes("มลทิน") && !/\d/.test(l))));
+  const stack = pool[0].cnt == null && (parts[1] || []).join(" ").match(/(\d[\d,]*)\s*\/\s*\d/);
+  return { row: { items: all, hit: cheapest(cor.length ? cor : pool), qty: stack ? +stack[1].replaceAll(",", "") || 1 : 1, by: "text", sure: true } };
+}
+
 const cheapest = (l) => l.toSorted((a, b) => a.cor - b.cor || a.v - b.v)[0];
 // -> [{ items: [ตัวเลือก], hit: ตัวที่เลือกให้, qty, by: "name"|"pic", box, sure }]
 export function matchScan(items, { lines = [], hits = [], at = null }) {

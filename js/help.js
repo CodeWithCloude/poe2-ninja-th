@@ -1,0 +1,31 @@
+// หน้าวิธีใช้: [ไทย, อังกฤษ]
+import { esc, prefs } from "./core.js";
+
+const H = [
+  [["ดูราคาระหว่างเล่น", "Prices while you play"], [
+    [["ชี้ไอเทมในเกมแล้วกด Ctrl+C", "Hover an item in game and press Ctrl+C"], ["ราคาขึ้นข้างเมาส์ อ่านชื่อไทยได้ และรู้จำนวนในกอง เหมาะกับดูทีละชิ้น หน้าต่างปิดเอง ถ้าอยากให้อยู่ต่อให้เอาเมาส์ไปชี้", "The price appears next to the mouse, with the stack size counted. The window closes by itself unless you hover it."]],
+    [["กดปุ่มลัดแคปจอ (ปกติ F4)", "Press the capture hotkey (F4 by default)"], ["ลากครอบของหลายชิ้นเพื่อดูราคารวม หรือคลิกชิ้นเดียว ใช้ได้กับของที่กด Ctrl+C ไม่ได้ เช่นภาพบนเว็บ ครอบเฉพาะส่วนที่อยากดู จะเร็วและแม่นกว่าครอบทั้งจอ", "Drag around several items for a total, or click one. Works on web pages too. A tight selection is faster and more accurate than the whole screen."]],
+    [["ปักไว้บนสุด", "Keep on top"], ["ปุ่มมุมขวาบน ให้หน้าต่างแอปลอยเหนือเกม", "The button at the top right keeps the app above the game."]]]],
+  [["คิดราคา Build", "Price a build"], [
+    [["วางลิงก์ตัวละครจาก poe.ninja, ลิงก์ pobb.in หรือ PoB code", "Paste a poe.ninja character link, a pobb.in link or a PoB code"], ["ของ Rare ไม่มีราคากลาง ให้ใส่ราคาเองในช่อง ติ๊ก \"มีแล้ว\" เพื่อตัดชิ้นที่มีออกจากยอด", "Rares have no market price, so type your own. Tick items you already own to leave them out."]],
+    [["Build ที่มี Squire", "Builds with a Squire"], ["กด Copy ที่ของ Squire ในหน้า poe.ninja แล้ววางในช่องของเพิ่มเองทีละชิ้น", "Press Copy on each Squire item on poe.ninja and paste it into the extra items box."]],
+    [["บันทึก Build", "Save the build"], ["ราคาจะอัปเดตเอง และบอกว่าขึ้นหรือลงเท่าไรตั้งแต่วันที่บันทึก", "Its price keeps updating and shows the change since you saved it."]]]],
+  [["วางแผน Build", "Plan a build"], [
+    [["เริ่มจาก Build ที่ชอบแล้วกดทำสำเนา", "Start from a build you like, then duplicate it"], ["แก้สำเนาแล้วเปิด \"เทียบแผน\" จะเห็นว่าต้องซื้อเพิ่มอะไรและเท่าไร", "Edit the copy, then open Compare to see what you still need to buy."]],
+    [["Passive Tree", "Passive tree"], ["คลิกโหนดไกล ๆ ได้เลย แอปลงแต้มตามทางสั้นสุดให้ คลิกซ้ำเพื่อถอน", "Click any node to take the shortest path to it; click again to remove."]]]],
+  [["จำลองคราฟ", "Craft simulator"], [
+    [["หาวิธีที่ถูกสุด", "Find the cheapest way"], ["เลือก mod ที่อยากได้ 1-3 อัน แล้วกดจำลอง ยิ่งเลือกเยอะหรือ Tier สูง ยิ่งแพงขึ้นเร็วมาก", "Pick one to three mods and simulate. More mods or higher tiers get expensive quickly."]],
+    [["ตัวเลขเป็นค่าประเมิน", "The numbers are estimates"], ["เกมไม่เปิดเผยโอกาสออกของ mod ใช้เทียบว่าวิธีไหนคุ้มกว่า แล้วเผื่องบไว้", "The game does not publish mod odds. Use it to compare methods and leave some margin."]]]],
+  [["ซื้อขายให้คุ้ม", "Trade smarter"], [
+    [["ตั้งแจ้งเตือนในรายการโปรด", "Set alerts in the watchlist"], ["กดดาวที่ของ แล้วใส่ราคาเป้า ปิดหน้าต่างได้ แอปเฝ้าต่อข้างนาฬิกา", "Star an item and set a target price. You can close the window; the app keeps watching from the tray."]],
+    [["ดูกราฟก่อนซื้อ", "Check the chart first"], ["คลิกที่ของในหน้าราคาเพื่อดูราคาย้อนหลัง ของที่ขึ้นว่า \"คนขายน้อย\" ราคาเชื่อได้ยาก", "Click an item to see its history. Prices marked as thinly traded are unreliable."]],
+    [["เทียบกับเว็บเทรดก่อนขายของแพง", "Check the trade site before selling expensive items"], ["ราคาในแอปเป็นราคากลาง Unique ที่ roll สูงขายได้แพงกว่านี้", "Prices here are market averages; well-rolled uniques sell for more."]]]],
+  [["ปิดหรือย้ายเครื่อง", "Closing the app"], [
+    [["กด X แล้วแอปยังทำงาน", "The app keeps running after X"], ["ปิดจริงให้คลิกขวาที่ไอคอนข้างนาฬิกาแล้วเลือกปิดโปรแกรม หรือปิดการย่อได้ในแท็บรายการโปรด", "Right-click the tray icon to quit, or turn this off in the watchlist tab."]]]],
+];
+export function render(el) {
+  const l = prefs.lang === "en" ? 1 : 0;
+  el.className = "page help";
+  el.innerHTML = H.map(([h, rows]) => `<section><h3>${esc(h[l])}</h3><dl>${rows.map(([a, b]) => `<dt>${esc(a[l])}</dt><dd>${esc(b[l])}</dd>`).join("")}</dl></section>`).join("");
+}
+export const update = () => {};

@@ -5,6 +5,7 @@ import { setLang, t } from "./i18n.js";
 import * as classes from "./classes.js";
 import * as convert from "./convert.js";
 import * as cost from "./cost.js";
+import * as help from "./help.js";
 import * as movers from "./movers.js";
 import * as plan from "./plan.js";
 import * as prices from "./prices.js";
@@ -12,7 +13,7 @@ import * as scan from "./scan.js";
 import * as sim from "./sim.js";
 import * as watch from "./watch.js";
 
-const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], scan: ["tabScan", scan], cost: ["tabCost", cost], plan: ["tabPlan", plan], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert] };
+const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], scan: ["tabScan", scan], cost: ["tabCost", cost], plan: ["tabPlan", plan], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert], help: ["tabHelp", help] };
 const POLL = 20000;
 let info = null, problem = "", job = 0, waiting = "";
 
@@ -20,12 +21,12 @@ function chrome() {
   if (scan.popup) { prefs.tab = "scan"; document.body.classList.add("popup"); }
   document.documentElement.lang = prefs.lang;
   document.title = $("#title").textContent = t("title");
-  $("#pin").textContent = t("pin");
+  $("#pin").textContent = t("pin"); $("#help").textContent = t("tabHelp");
   $("#lang").textContent = prefs.lang === "th" ? "EN" : "ไทย";
   $("#league").setAttribute("aria-label", t("league")); $("#unit").setAttribute("aria-label", t("unit"));
   $("#league").innerHTML = S.leagues.map((l) => `<option ${l.name === S.league ? "selected" : ""}>${esc(l.name)}</option>`).join("");
   $("#unit").innerHTML = [["auto", t("auto")], ["div", "Divine"], ["ex", "Exalted"], ["chaos", "Chaos"]].map(([v, n]) => `<option value="${v}" ${v === prefs.unit ? "selected" : ""}>${n}</option>`).join("");
-  $("#nav").innerHTML = Object.entries(TABS).map(([k, [n]]) => `<button data-tab="${k}" ${k === prefs.tab ? 'aria-current="page"' : ""}>${t(n)}</button>`).join("");
+  $("#nav").innerHTML = Object.entries(TABS).filter(([k]) => k !== "help").map(([k, [n]]) => `<button data-tab="${k}" ${k === prefs.tab ? 'aria-current="page"' : ""}>${t(n)}</button>`).join("");
 }
 
 function show() {
@@ -105,12 +106,13 @@ setLang(prefs.lang); setThai(prefs.lang === "th"); chrome(); show(); status();
 const go = (k) => { prefs.tab = k; savePrefs(); chrome(); show(); scrollTo(0, 0); };
 addEventListener("goto", (e) => go(e.detail));
 $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); };
+$("#help").onclick = () => go("help");
 $("#league").onchange = (e) => setLeague(e.target.value);
 $("#unit").onchange = (e) => { prefs.unit = e.target.value; savePrefs(); show(); };
 // มีเฉพาะตอนเปิดเป็นแอป Windows (app.py)
 const desktop = () => {
   if (scan.popup) return;
-  scan.setKey(); if (prefs.tab === "scan") show();
+  scan.setKey(); window.pywebview.api.copy_watch(prefs.copyPop !== false); if (prefs.tab === "scan") show();
   const b = $("#pin");
   const set = (on) => { prefs.pin = on; savePrefs(); b.setAttribute("aria-pressed", on); window.pywebview.api.pin(on); };
   b.hidden = false; b.onclick = () => set(!prefs.pin);
@@ -120,10 +122,11 @@ const desktop = () => {
 if (window.pywebview?.api?.pin) desktop(); else addEventListener("pywebviewready", desktop, { once: true });
 $("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); };
 // app.py เรียกในหน้าต่างผลเมื่อแคปเสร็จ; ค่าตั้งอาจเปลี่ยนจากหน้าต่างหลักแล้ว
-window.onScan = (id) => {
+const wake = () => {
   Object.assign(prefs, store.get("prefs", {})); setLang(prefs.lang); setThai(prefs.lang === "th"); chrome();
   if (prefs.league && prefs.league !== S.league && S.leagues.length) setLeague(prefs.league); else show();
-  scan.open(id);
 };
+window.onScan = (id) => { wake(); scan.open(id); };
+window.onCopied = (text) => { wake(); scan.copied(text); };
 if (scan.popup) addEventListener("keydown", (e) => { if (e.key === "Escape") window.pywebview?.api.close(); });
 start();
