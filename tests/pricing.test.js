@@ -1,0 +1,51 @@
+// node --test tests/
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import test from "node:test";
+import { T } from "../js/i18n.js";
+import { checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, search, toUnit } from "../js/pricing.js";
+
+const u = (n, b, v, cor = false, cat = "UniqueJewels") => ({ k: n + b + v, cat, n, b, v, cor, cnt: 50, ch: 10, sp: [0, 10] });
+const items = [u("Grand Spectrum", "Ruby", 32), u("Grand Spectrum", "Emerald", 3), u("From Nothing", "Diamond", 0.5, true), u("From Nothing", "Diamond", 0.2),
+  { k: "r", cat: "Runes", n: "Iron Rune", v: 0.1, vol: 50, ch: -5, sp: [0, -5] }, { k: "g", cat: "LineageSupportGems", n: "Brutus' Brain", v: 2, vol: 50, ch: 0, sp: [] }];
+
+test("Unique จับคู่ฐานและ Corrupted", () => {
+  assert.equal(findUnique(items, { n: "Grand Spectrum", b: "Ruby", cor: true }).hit.v, 32);
+  assert.equal(findUnique(items, { n: "From Nothing", b: "Diamond", cor: true }).hit.v, 0.5);
+  const other = findUnique(items, { n: "Grand Spectrum", b: "Sapphire", cor: false });
+  assert.deepEqual([other.hit.v, other.otherBase], [3, true]);
+  assert.equal(findUnique(items, { n: "ไม่มี", b: "", cor: false }), null);
+});
+test("ราคารวม Build: นับ Rune ซ้ำ, ของที่มีแล้ว, ราคาที่กรอกเอง", () => {
+  const b = { gems: [{ n: "Brutus' Brain" }, { n: "Fork" }], items: [
+    { slot: "Ring 1", rarity: "RARE", n: "A", b: "Ring", runes: [] }, { slot: "Jewel", rarity: "UNIQUE", n: "Grand Spectrum", b: "Ruby", cor: false, runes: [] },
+    { slot: "Body", rarity: "RARE", n: "C", b: "Coat", runes: ["Iron Rune", "Iron Rune"] }] };
+  let p = priceBuild(b, items);
+  assert.equal(p.total, 34.2); assert.equal(p.missing, 2); assert.equal(p.rows.length, 5);
+  p = priceBuild(b, items, { own: { "Jewel|Grand Spectrum|Ruby": true }, manual: { "Ring 1|A|Ring": 5 } });
+  assert.ok(Math.abs(p.total - 7.2) < 1e-9); assert.equal(p.owned, 32); assert.equal(p.missing, 1);
+});
+test("แปลงหน่วย ค้นหา ประวัติ พุ่ง/ร่วง", () => {
+  const r = { exalted: 300, chaos: 25 };
+  assert.equal(toUnit(2, "ex", r), 600); assert.equal(fromUnit(50, "chaos", r), 2);
+  assert.equal(search(items, { q: "รูน" }).length, 1); assert.equal(search(items, { q: "grand ruby", min: 10 }).length, 1);
+  assert.deepEqual(history({ v: 110, ch: 10, sp: [0, null, 10] }).map((x) => x && Math.round(x)), [100, null, 110]);
+  assert.deepEqual(movers(items).down.map((i) => i.k), ["r"]);
+});
+test("แจ้งเตือนครั้งเดียวจนกว่าจะหลุดเป้า", () => {
+  const w = { dir: "below", target: 5, fired: false };
+  assert.deepEqual(checkAlert(w, 4), { hit: true, fire: true });
+  assert.deepEqual(checkAlert({ ...w, fired: true }, 4), { hit: true, fire: false });
+  assert.equal(checkAlert({ ...w, target: null }, 4).hit, false);
+});
+test("เทียบสาย HC/SSF", () => {
+  const l = (url, p) => ({ url, total: 1, stats: [{ c: "Titan", p, t: 1 }] });
+  const r = classTable([l("x", 5), l("xhc", 10), l("xssf", 5)], "xhc").rows[0];
+  assert.deepEqual([r.tagHc, r.tagSsf], [true, false]);
+});
+test("ข้อความครบสองภาษา และทุกคีย์ที่ใช้มีจริง", () => {
+  for (const [k, v] of Object.entries(T)) { assert.equal(v.length, 2, k); assert.equal(typeof v[0], typeof v[1], k); }
+  const src = readdirSync(new URL("../js/", import.meta.url)).map((f) => readFileSync(new URL("../js/" + f, import.meta.url), "utf8")).join("\n")
+    + readFileSync(new URL("../pob.py", import.meta.url), "utf8") + readFileSync(new URL("../server.py", import.meta.url), "utf8");
+  for (const m of src.matchAll(/\bt\("(\w+)"|"(tab[A-Z]\w+|err[A-Z]\w+)"/g)) assert.ok(T[m[1] || m[2]], m[0]);
+});

@@ -1,0 +1,64 @@
+// แท็บราคา: ค้นหา กรอง เรียง กดแถวดูราคาย้อนหลังและ mod
+import { $, S, change, esc, link, nameCell, num, price, spark, tradeUrl } from "./core.js";
+import { t } from "./i18n.js";
+import { history, search } from "./pricing.js";
+import { isWatched, toggleWatch } from "./watch.js";
+
+const f = { q: "", cat: "", min: null, max: null, sort: "v", dir: -1, show: 60, open: null };
+let root;
+
+export function render(el) {
+  root = el;
+  const cats = [...new Set(S.items.map((i) => i.cat))];
+  const icon = (c) => S.items.filter((i) => i.cat === c && i.img).reduce((a, b) => (b.cnt ?? b.vol) > (a.cnt ?? a.vol) ? b : a, { vol: -1 }).img;
+  el.innerHTML = `<div class="market"><div class="cats">${["", ...cats].map((c) => `${c === "" || c === "UniqueWeapons" ? (c && "<hr>") : ""}<button data-cat="${c}" aria-pressed="${f.cat === c}">${c ? `<img src="${esc(icon(c))}" alt="">${t(c)}` : `<i></i>${t("all")}`}</button>`).join("")}</div>
+    <div><div class="tools"><input type="search" id="q" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(f.q)}">
+    <input type="number" id="min" min="0" step="any" placeholder="${t("minDiv")}" aria-label="${t("minDiv")}" value="${f.min ?? ""}" class="wide">
+    <input type="number" id="max" min="0" step="any" placeholder="${t("maxDiv")}" aria-label="${t("maxDiv")}" value="${f.max ?? ""}" class="wide"></div>
+    <select id="catsel" aria-label="${t("category")}">${["", ...cats].map((c) => `<option value="${c}" ${f.cat === c ? "selected" : ""}>${c ? t(c) : t("all")}</option>`).join("")}</select>
+    <div id="list"></div></div></div>`;
+  $("#q", el).oninput = (e) => { f.q = e.target.value; f.show = 60; update(); };
+  for (const k of ["min", "max"]) $("#" + k, el).oninput = (e) => { f[k] = e.target.value === "" ? null : +e.target.value; f.show = 60; update(); };
+  const pick = (c) => {
+    f.cat = c; f.show = 60; $("#catsel", el).value = c;
+    for (const x of el.querySelectorAll(".cats button")) x.setAttribute("aria-pressed", x.dataset.cat === c);
+    update();
+  };
+  $(".cats", el).onclick = (e) => { const b = e.target.closest("button"); if (b) pick(b.dataset.cat); };
+  $("#catsel", el).onchange = (e) => pick(e.target.value);
+  $("#list", el).onclick = onList;
+  $("#list", el).onkeydown = (e) => { if (e.key === "Enter" && e.target.matches("tr.item")) onList(e); };
+  update();
+}
+
+function onList(e) {
+  if (e.target.closest("a")) return;
+  const star = e.target.closest("[data-star]"), sort = e.target.closest("[data-sort]"), row = e.target.closest("tr.item");
+  if (star) toggleWatch(star.dataset.star);
+  else if (sort) { const k = sort.dataset.sort; f.dir = f.sort === k ? -f.dir : k === "n" ? 1 : -1; f.sort = k; }
+  else if (e.target.closest("#more")) f.show += 100;
+  else if (row) f.open = f.open === row.dataset.k ? null : row.dataset.k;
+  else return;
+  update();
+}
+
+const detail = (i) => {
+  const h = history(i), u = i.cat.startsWith("Unique");
+  return `<tr class="more"><td colspan="6"><div class="tip ${u ? "" : "c"}"><header>${esc(i.n)}${i.b ? `<br>${esc(i.b)}` : ""}</header>
+    ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+    ${h.length ? `<table><caption>${t("perDay")}</caption>${h.map((v, k) => `<tr><td class="dim">${t("day", h.length - 1 - k)}</td><td class="num">${price(v)}</td></tr>`).reverse().join("")}</table>` : ""}
+    ${i.cnt != null ? link(tradeUrl(i), t("trade")) : ""}</div></td></tr>`;
+};
+
+export function update() {
+  const val = (i) => f.sort === "n" ? i.n : f.sort === "s" ? i.cnt ?? i.vol : i[f.sort] ?? -Infinity;
+  const all = search(S.items, f).sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * f.dir);
+  const th = (k, label, c = "") => `<th class="${c}" ${f.sort === k ? `aria-sort="${f.dir > 0 ? "ascending" : "descending"}"` : ""}><button data-sort="${k}">${label}${f.sort === k ? (f.dir > 0 ? " ↑" : " ↓") : ""}</button></th>`;
+  $("#list", root).innerHTML = `<p class="dim small">${t("found", num(all.length))}</p>` + (!all.length ? `<p>${t("none")}</p>` : `<div class="scroll"><table>
+    <thead><tr><th></th>${th("n", t("item"))}${th("v", t("price"), "num")}${th("ch", t("change7"), "num")}<th class="opt">${t("trend")}</th>${th("s", t("supply"), "num opt")}</tr></thead>
+    <tbody>${all.slice(0, f.show).map((i) => `<tr class="item ${S.moved.has(i.k) ? "moved" : ""}" data-k="${esc(i.k)}" tabindex="0" aria-expanded="${f.open === i.k}">
+      <td><button class="icon ${isWatched(i.k) ? "on" : ""}" data-star="${esc(i.k)}" aria-label="${t("star")}" title="${t("star")}">${isWatched(i.k) ? "★" : "☆"}</button></td>
+      <td>${nameCell(i)}</td><td class="num price">${price(i.v)}</td><td class="num">${change(i.ch)}</td><td class="opt">${spark(i)}</td>
+      <td class="num opt dim small">${i.cnt != null ? t("listed", num(i.cnt)) : t("volume", num(i.vol))}</td></tr>${f.open === i.k ? detail(i) : ""}`).join("")}</tbody></table></div>
+    ${all.length > f.show ? `<p><button id="more">${t("more")}</button></p>` : ""}`);
+}

@@ -1,0 +1,90 @@
+// จุดเริ่ม: เมนู ลีก หน่วยเงิน ภาษา และการอัปเดตอัตโนมัติ
+import { $, S, api, esc, num, orb, prefs, savePrefs } from "./core.js";
+import { setLang, t } from "./i18n.js";
+import * as classes from "./classes.js";
+import * as convert from "./convert.js";
+import * as cost from "./cost.js";
+import * as movers from "./movers.js";
+import * as prices from "./prices.js";
+import * as watch from "./watch.js";
+
+const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], cost: ["tabCost", cost], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert] };
+const POLL = 20000;
+let info = null, problem = "", job = 0, waiting = "";
+
+function chrome() {
+  document.documentElement.lang = prefs.lang;
+  document.title = $("#title").textContent = t("title");
+  $("#lang").textContent = prefs.lang === "th" ? "EN" : "ไทย";
+  $("#league").setAttribute("aria-label", t("league")); $("#unit").setAttribute("aria-label", t("unit"));
+  $("#league").innerHTML = S.leagues.map((l) => `<option ${l.name === S.league ? "selected" : ""}>${esc(l.name)}</option>`).join("");
+  $("#unit").innerHTML = [["auto", t("auto")], ["div", "Divine"], ["ex", "Exalted"], ["chaos", "Chaos"]].map(([v, n]) => `<option value="${v}" ${v === prefs.unit ? "selected" : ""}>${n}</option>`).join("");
+  $("#nav").innerHTML = Object.entries(TABS).map(([k, [n]]) => `<button data-tab="${k}" ${k === prefs.tab ? 'aria-current="page"' : ""}>${t(n)}</button>`).join("");
+}
+
+function show() {
+  // สร้างกล่องใหม่ทุกครั้ง ตัวจัดการเหตุการณ์ของแท็บเก่าจะไม่ค้าง
+  const el = document.createElement("div");
+  $("#main").replaceChildren(el);
+  if (S.ready) TABS[prefs.tab][1].render(el); else el.innerHTML = `<p class="dim">${esc(problem || t("loading"))}</p>`;
+}
+
+function status() {
+  const r = S.rates;
+  $("#rates").innerHTML = S.ready ? `<span>1 ${orb("div")} = ${num(r.exalted)} ${orb("ex")}</span><span>1 ${orb("div")} = ${num(r.chaos)} ${orb("chaos")}</span>` : "";
+  if (!info) { $("#status").textContent = problem || t("loading"); return; }
+  const now = Date.now() / 1000, age = Math.floor((now - info.updated) / 60), wait = Math.max(0, Math.floor((info.checked + (info.failed.length ? 60 : info.refresh) - now) / 60));
+  $("#status").innerHTML = `${t("updated", t("ago", age), t("within", wait))}`
+    + (info.failed.length ? ` · <span class="bad">${t("failed", info.failed.map((c) => t(c)).join(", "))}</span>` : "") + (problem ? ` · <span class="bad">${esc(problem)}</span>` : "");
+}
+
+async function poll() {
+  const league = S.league;
+  if (waiting === league) return;   // รอบก่อนยังไม่เสร็จ
+  waiting = league;
+  const mine = ++job;
+  try {
+    const d = await api(`prices?league=${encodeURIComponent(league)}&since=${info?.updated ?? ""}`);
+    if (mine !== job) return;       // เปลี่ยนลีกไปแล้วระหว่างรอ
+    problem = ""; info = d;
+    if (!d.same) {
+      const old = S.byKey;
+      S.items = d.items; S.rates = d.rates; S.byKey = new Map(d.items.map((i) => [i.k, i]));
+      S.moved = new Set(d.items.filter((i) => old.has(i.k) && old.get(i.k).v !== i.v).map((i) => i.k));
+      const first = !S.ready;
+      S.ready = true;
+      watch.runAlerts();
+      if (first) show(); else TABS[prefs.tab][1].update();
+      S.moved = new Set();
+    }
+  } catch (e) {
+    if (mine !== job) return;
+    problem = e.known ? e.message : t("offline");
+    if (!S.ready) show();
+  } finally { if (mine === job) waiting = ""; }
+  status();
+}
+
+function setLeague(name) {
+  S.league = prefs.league = name; savePrefs();
+  S.ready = false; S.items = []; S.byKey = new Map(); info = null; problem = "";
+  show(); status();
+  return poll();
+}
+
+async function start() {
+  try { S.leagues = await api("leagues"); } catch (e) {
+    problem = e.known ? e.message : t("offline"); show(); status(); setTimeout(start, 10000); return;
+  }
+  const name = S.leagues.some((l) => l.name === prefs.league) ? prefs.league : S.leagues[0].name;
+  S.league = name; chrome();
+  await setLeague(name);
+  setInterval(poll, POLL);
+}
+
+setLang(prefs.lang); chrome(); show(); status();
+$("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) { prefs.tab = b.dataset.tab; savePrefs(); chrome(); show(); } };
+$("#league").onchange = (e) => setLeague(e.target.value);
+$("#unit").onchange = (e) => { prefs.unit = e.target.value; savePrefs(); show(); };
+$("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); savePrefs(); chrome(); show(); status(); };
+start();

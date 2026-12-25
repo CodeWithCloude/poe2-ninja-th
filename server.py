@@ -1,0 +1,131 @@
+"""POE2 เช็กราคา - เซิร์ฟเวอร์ในเครื่อง (ใช้ Python อย่างเดียว ไม่ต้องลงอะไรเพิ่ม)
+
+/api/leagues           ลีกทั้งหมด
+/api/prices?league=X   ราคาทุกหมวด (&since=<updated> ถ้ายังไม่มีของใหม่ ตอบสั้น ๆ)
+/api/classes           ความนิยมของแต่ละสาย
+/api/pob   (POST)      ถอด PoB code / ลิงก์ pobb.in
+"""
+import json
+import sys
+import threading
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pob
+from ninja import REFRESH, Ninja
+
+ROOT = Path(__file__).resolve().parent
+PORT = 8772
+URL = f"http://localhost:{PORT}/"
+HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
+ninja = Ninja(ROOT / "userdata" / "cache")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, code, body, ctype="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed(self):
+        """รับเฉพาะหน้าเว็บของโปรแกรมนี้ กันเว็บอื่นแอบเรียก"""
+        origin = self.headers.get("Origin")
+        if self.headers.get("Host") in HOSTS and (not origin or origin.split("//")[-1] in HOSTS):
+            return True
+        self.send(403, {"error": "errServer"})
+        return False
+
+    def do_GET(self):
+        if not self.allowed():
+            return
+        u = urllib.parse.urlparse(self.path)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        try:
+            if u.path == "/api/leagues":
+                return self.send(200, ninja.leagues())
+            if u.path == "/api/classes":
+                return self.send(200, ninja.classes())
+            if u.path == "/api/prices":
+                return self.prices(q)
+        except (ConnectionError, BrokenPipeError):
+            return None
+        except Exception as e:  # noqa: BLE001
+            print("ผิดพลาด:", repr(e))
+            return self.send(502, {"error": "errNinja"})
+        return self.static(u.path)
+
+    def prices(self, q):
+        league = q.get("league", "")
+        if league not in {l["name"] for l in ninja.leagues()}:
+            return self.send(400, {"error": "errLeague"})
+        s = ninja.prices(league)
+        head = {k: s[k] for k in ("league", "updated", "checked", "rates", "failed")}
+        head["refresh"] = REFRESH
+        if not s["cats"]:
+            return self.send(502, {"error": "errNinja"})
+        if q.get("since") == str(s["updated"]):
+            return self.send(200, {**head, "same": True})
+        return self.send(200, {**head, "items": [i for c in s["cats"].values() for i in c]})
+
+    def static(self, path):
+        f = (ROOT / urllib.parse.unquote(path).lstrip("/")).resolve() if path != "/" else ROOT / "index.html"
+        ok = f == ROOT / "index.html" or f.parent in (ROOT / "js", ROOT / "css")
+        if not ok or f.suffix not in TYPES or not f.is_file():
+            return self.send(404, {"error": "errServer"})
+        return self.send(200, f.read_bytes(), TYPES[f.suffix])
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        if self.path != "/api/pob":
+            return self.send(404, {"error": "errServer"})
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 < size < 3_000_000:
+                raise pob.PobError("errPobBig" if size else "errPobCode")
+            text = json.loads(self.rfile.read(size))["text"]
+            return self.send(200, pob.load(text))
+        except pob.PobError as e:
+            return self.send(400, {"error": str(e)})
+        except (ValueError, KeyError, TypeError):
+            return self.send(400, {"error": "errPobCode"})
+
+    def log_message(self, *a):
+        pass
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False     # Windows: กันเปิดซ้อนสองตัวบนพอร์ตเดียว
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    show = "--no-browser" not in sys.argv
+    try:
+        srv = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        print("โปรแกรมเปิดอยู่แล้ว")
+        if show:
+            webbrowser.open(URL)
+        return
+    threading.Thread(target=ninja.loop, daemon=True).start()
+    print(f"POE2 เช็กราคา: {URL}\nปิดหน้าต่างนี้เพื่อปิดโปรแกรม", flush=True)
+    if show:
+        webbrowser.open(URL)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

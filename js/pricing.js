@@ -1,0 +1,96 @@
+// การคำนวณล้วน ๆ ไม่แตะหน้าจอ (ทดสอบใน tests/pricing.test.js) ราคาทุกตัวเป็น divine
+const ALIAS = { "ดีไวน์": "divine", "ดิไวน์": "divine", "ดีวาย": "divine", "เอ็กซ์": "exalted", "เอ็กซอลต์": "exalted", "เคออส": "chaos",
+  "แอนนูล": "annulment", "รีกัล": "regal", "เวล": "vaal", "โอเมน": "omen", "เอสเซนส์": "essence", "รูน": "rune", "มิเรอร์": "mirror" };
+
+export const toUnit = (div, unit, rates) => unit === "div" ? div : div * (unit === "ex" ? rates.exalted : rates.chaos);
+export const fromUnit = (n, unit, rates) => unit === "div" ? n : n / (unit === "ex" ? rates.exalted : rates.chaos);
+export const autoUnit = (div) => Math.abs(div) >= 1 ? "div" : "ex";
+
+// มีคนขาย/ซื้อขายน้อย ราคาเชื่อได้ยาก
+export const isThin = (i) => i.cnt != null ? i.cnt < 5 : i.vol < 1;
+
+export function search(items, { q = "", cat = "", min = null, max = null }) {
+  let words = q.trim().toLowerCase();
+  for (const [th, en] of Object.entries(ALIAS)) words = words.replaceAll(th, en);
+  words = words.split(/\s+/).filter(Boolean);
+  return items.filter((i) => {
+    if (cat && i.cat !== cat) return false;
+    if (min != null && i.v < min) return false;
+    if (max != null && i.v > max) return false;
+    if (!words.length) return true;
+    const hay = `${i.n} ${i.b || ""} ${(i.mods || []).join(" ")}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+export function movers(items, n = 15) {
+  const ok = items.filter((i) => i.ch != null && i.v >= 0.02 && (i.cnt != null ? i.cnt >= 15 : i.vol >= 20));
+  return { up: ok.filter((i) => i.ch > 0).sort((a, b) => b.ch - a.ch).slice(0, n),
+    down: ok.filter((i) => i.ch < 0).sort((a, b) => a.ch - b.ch).slice(0, n) };
+}
+
+// sparkline ของ poe.ninja เป็น % สะสมเทียบกับวันแรก แปลงกลับเป็นราคาแต่ละวัน
+export function history(i) {
+  if (i.ch == null || i.ch <= -100) return [];
+  const base = i.v / (1 + i.ch / 100);
+  return (i.sp || []).map((p) => p == null ? null : base * (1 + p / 100));
+}
+
+export function findUnique(items, it) {
+  const same = items.filter((i) => i.cat.startsWith("Unique") && i.n === it.n);
+  const base = same.filter((i) => i.b === it.b);
+  const pool = base.length ? base : same;
+  const cor = pool.filter((i) => i.cor === it.cor);
+  const hit = (cor.length ? cor : pool).toSorted((a, b) => a.v - b.v)[0];
+  return hit ? { hit, otherBase: !base.length } : null;
+}
+
+const RUNES = new Set(["Runes", "SoulCores", "Idols", "Abyss", "Verisium"]);
+
+// Build จาก PoB -> แถวราคา; saved = { own: {คีย์: true}, manual: {คีย์: ราคา div} }
+export function priceBuild(build, items, saved = {}) {
+  const own = saved.own || {}, manual = saved.manual || {}, rows = [], seen = {};
+  const add = (r) => {
+    seen[r.key] = (seen[r.key] || 0) + 1;
+    if (seen[r.key] > 1) r.key += "#" + seen[r.key];
+    r.own = !!own[r.key];
+    r.manual = manual[r.key] ?? null;
+    r.v = r.hit ? r.hit.v * r.qty : r.manual;
+    rows.push(r);
+  };
+  for (const it of build.items) {
+    if (it.rarity === "NORMAL") continue;
+    const u = it.rarity === "UNIQUE" || it.rarity === "RELIC";
+    const f = u ? findUnique(items, it) : null;
+    add({ key: `${it.slot}|${it.n}|${it.b}`, slot: it.slot, n: it.n, b: it.b, qty: 1, kind: u ? "u" : it.rarity === "RARE" ? "r" : "m",
+      hit: f?.hit, otherBase: f?.otherBase });
+  }
+  const count = (names) => names.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map());
+  for (const [n, qty] of count(build.items.flatMap((i) => i.runes))) {
+    add({ key: `rune|${n}`, slot: "runeSlot", n, b: "", qty, kind: "c", hit: items.find((i) => RUNES.has(i.cat) && i.n === n) });
+  }
+  for (const [n, qty] of count(build.gems.map((g) => g.n))) {
+    const hit = items.find((i) => i.cat === "LineageSupportGems" && i.n === n);
+    if (hit) add({ key: `gem|${n}`, slot: "gemSlot", n, b: "", qty, kind: "c", hit });
+  }
+  const sum = (l) => l.reduce((a, r) => a + (r.v || 0), 0);
+  return { rows, total: sum(rows.filter((r) => !r.own)), owned: sum(rows.filter((r) => r.own)),
+    missing: rows.filter((r) => !r.own && r.v == null).length };
+}
+
+// ถึงเป้าหรือยัง; แจ้งครั้งเดียวจนกว่าราคาจะหลุดเป้าแล้วกลับมาใหม่
+export function checkAlert(w, v) {
+  const hit = w.target != null && (w.dir === "above" ? v >= w.target : v <= w.target);
+  return { hit, fire: hit && !w.fired };
+}
+
+export function classTable(leagues, url) {
+  const cur = leagues.find((l) => l.url === url);
+  if (!cur) return null;
+  const root = url.replace(/(hcssf|ssf|hc)$/, "");
+  const share = (suffix, c) => leagues.find((l) => l.url === root + suffix)?.stats.find((s) => s.c === c)?.p ?? null;
+  return { total: cur.total, rows: cur.stats.map((s) => {
+    const sc = share("", s.c), hc = share("hc", s.c), ssf = share("ssf", s.c);
+    return { ...s, hc, ssf, tagHc: sc != null && hc > sc * 1.2, tagSsf: sc != null && ssf > sc * 1.2 };
+  }) };
+}
