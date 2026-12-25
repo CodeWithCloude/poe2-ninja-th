@@ -17,6 +17,8 @@ const H = [
     [["Passive Tree", "Passive tree"], ["คลิกโหนดไกล ๆ ได้เลย แอปลงแต้มตามทางสั้นสุดให้ คลิกซ้ำเพื่อถอน", "Click any node to take the shortest path to it; click again to remove."]]]],
   [["จำลองคราฟ", "Craft simulator"], [
     [["mod ทั้งหมดที่ออกได้", "All possible mods"], ["เลือกฐานและ Item Level แล้วดู Prefix กับ Suffix ทุกตัว กดที่ mod เพื่อดูทุก Tier และ Item Level ที่ต้องใช้", "Pick a base and item level to see every prefix and suffix. Click a mod for its tiers and required levels."]],
+    [["ใช้ Omen", "Using omens"], ["ในกดคราฟเอง ติ๊ก Omen ก่อน แล้วกด Orb หรือกระดูกที่อยู่หัวกลุ่ม Omen นั้น ใช้แล้วติ๊กจะหายไปเอง", "In Craft by hand, tick the omen first, then use the orb or bone named above its group. The tick clears once it is spent."]],
+    [["Desecrate", "Desecrate"], ["ทำของให้เป็น Rare กดกระดูก แล้วกดเปิดดูบนไอเทม เลือกได้ 1 ใน 3 mod", "Make the item Rare, use a bone, then press Reveal on the item and pick one of three mods."]],
     [["หาวิธีที่ถูกสุด", "Find the cheapest way"], ["เลือก mod ที่อยากได้ 1-3 อัน แล้วกดจำลอง ยิ่งเลือกเยอะหรือ Tier สูง ยิ่งแพงขึ้นเร็วมาก", "Pick one to three mods and simulate. More mods or higher tiers get expensive quickly."]],
     [["ตัวเลขเป็นค่าประเมิน", "The numbers are estimates"], ["เกมไม่เปิดเผยโอกาสออกของ mod ใช้เทียบว่าวิธีไหนคุ้มกว่า แล้วเผื่องบไว้", "The game does not publish mod odds. Use it to compare methods and leave some margin."]]]],
   [["ซื้อขายให้คุ้ม", "Trade smarter"], [

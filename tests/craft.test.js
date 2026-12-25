@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OMENS, ORBS, apply, canUse, count, essencesFor, goalError, makePool, methodsFor, modText, newItem, omenFor, orb, simulate, unknownItems } from "../js/craft.js";
+import { BONES, OMENS, ORBS, apply, boneKind, canUse, catalystTags, count, essencesFor, fullPool, goalError, makePool, methodsFor, modText, newItem, omenFor, orb, reroll, reveal, simulate, take, unknownItems } from "../js/craft.js";
 
 const mod = (f, g, l, w = [["ring", 1], ["default", 0]], x = [f]) => ({ f, x, g, l, t: `+(${l}-${l + 4}) ${f}`, w });
 const mods = [];
@@ -76,12 +76,12 @@ test("Essence การันตี mod ลบถูกฝั่ง และไ
 });
 test("ทุกวิธีจบได้ ราคาที่ขาดถูกแจ้ง และเป้าที่เป็นไปไม่ได้ถูกปฏิเสธ", () => {
   const goal = [{ id: "pp1", tier: 3 }, { id: "ss2", tier: 4 }], list = methodsFor(goal, pool, ess, () => 1);
-  assert.deepEqual([...new Set(list.map((m) => m.kind))], ["magic", "alch", "step", "stepo", "chaos", "whit", "essence", "essenceP"]);
+  assert.deepEqual([...new Set(list.map((m) => m.kind))], ["magic", "alch", "step", "stepo", "stepg", "erase", "chaos", "whit", "essence", "essenceP"]);
   assert.ok(!methodsFor([{ id: "pp1", tier: 1 }], pool, ess).some((m) => m.ess));
   for (const m of list) {
     const r = simulate(m, pool, goal, (n) => n === "Orb of Alchemy" ? null : 1, { runs: 50, ms: 3000, rng, essences: ess });
-    assert.ok(r.wins === 50, m.id); assert.equal(r.missing.length > 0, ["alch", "chaos", "whit"].includes(m.kind), m.id);
-    if (m.kind === "stepo" || m.kind === "whit") assert.ok(r.used.some((u) => u.name.startsWith("Omen")), m.id);
+    assert.ok(r.wins === 50, m.id); assert.equal(r.missing.length > 0, ["alch", "erase", "chaos", "whit"].includes(m.kind), m.id);
+    if (["stepg", "erase"].includes(m.kind) || m.kind === "stepo" || m.kind === "whit") assert.ok(r.used.some((u) => u.name.startsWith("Omen")), m.id);
   }
   const one = simulate(methodsFor([{ id: "pp1", tier: 3 }], pool, ess).find((m) => m.kind === "essence"), pool, [{ id: "pp1", tier: 3 }], () => 1, { runs: 500, ms: 1e4, essences: ess });
   assert.ok(one.bases < 1.3, `${one.id} ${one.bases} ${JSON.stringify(one.used)}`);
@@ -101,4 +101,67 @@ test("รายการ mod ทั้งหมด: นับเฉพาะท�
     assert.equal(r.live, makePool(mods, { t: ["ring", "default"] }, ilvl).length); if (r.live) assert.ok(Math.abs(sum - 100) < 1e-6);
   }
   assert.deepEqual(modRows(full, 100, ess).only.map((o) => o.ess), ["Ess Odd"]);
+});
+
+// ---------- Desecrate และ Omen ที่เหลือ ----------
+const K = (m, ...k) => ({ ...m, k });
+const dmods = [...mods.map((m) => K(m, m.g === "p" ? "life" : "fire")), ...["ulaman", "amanamu", "kurgal"].flatMap((h) => ["p", "s"].map((g) => ({ ...K(mod("d" + h + g, g, 65), "cold"), d: 1, h })))];
+const dp = fullPool(dmods, { t: ["ring", "default"] }, 70), bone = (n) => BONES.find((b) => b.name === `${n} Collarbone`), kinds = (...n) => n.flatMap(omen);
+const full = () => { const it = newItem(); apply("alchemy", it, dp, { rng }); while (apply("exalt", it, dp, { rng })); return it; };
+const useBone = (it, b, om = [], p = dp) => apply("bone", it, p, { mods: b, min: b.min || 0, omens: om, rng });
+test("กระดูก: ตรงฐาน ตรง ilvl มี mod Desecrate ได้ 1 อัน และ mod เฉพาะไม่ปนกับ mod ปกติ", () => {
+  assert.deepEqual([["ring"], ["armour"], ["wand"]].map(boneKind), ["Collarbone", "Rib", "Jawbone"]);
+  assert.ok(!dp.some((f) => f.d) && dp.des.length === 6);
+  many(() => {
+    const it = full(); assert.ok(!canUse("bone", it, dp, [], bone("Gnawed")));
+    assert.ok(useBone(it, bone("Preserved"), kinds("Dextral Necromancy")));
+    assert.deepEqual([count(it, "p"), count(it, "s"), it.mods.at(-1).fam.g], [3, 3, "s"]);
+    assert.ok(!useBone(it, bone("Preserved")));
+    const keep = it.mods.filter((m) => m.m.l > 1); apply("chaos", it, dp, { rng, omens: kinds("Whittling") });
+    assert.ok(keep.every((m) => it.mods.includes(m)));      // ยังไม่เปิด = เลเวล 1
+  });
+});
+test("เปิด mod: 3 ตัวเลือกไม่ซ้ำ มี mod เฉพาะอย่างน้อย 1 Omen เจ้าของ mod กันเจ้าอื่น สุ่มใหม่ได้ครั้งเดียว", () => many(() => {
+  const it = full(); it.mods.length = 5; useBone(it, bone("Ancient"), kinds("the Liege"));
+  const i = it.mods.findIndex((m) => m.hid); assert.ok(reveal(it, i, dp, { again: true, rng }));
+  const good = () => { const l = it.offer.list, g = it.mods[i].fam.g; assert.equal(new Set(l.map((m) => m.fam.id)).size, l.length);
+    assert.ok(l.some((m) => m.fam.h === "amanamu") && l.every((m) => m.fam.g === g && (!m.fam.d || m.fam.h === "amanamu"))); };
+  good(); assert.ok(!canUse("exalt", it, dp) && !canUse("divine", it, dp)); assert.ok(reroll(it, dp, rng)); good(); assert.ok(!reroll(it, dp, rng));
+  take(it, 0); assert.ok(it.mods[i].des && !it.offer);
+  const rest = it.mods.filter((m) => !m.des); assert.ok(apply("annul", it, dp, { rng, omens: kinds("Light") })); assert.deepEqual(it.mods, rest);
+  assert.ok(!canUse("annul", it, dp, kinds("Light")));
+}));
+test("Ancient ตัด Tier ต่ำกว่า 40 · ฐานที่ไม่มี mod เฉพาะก็เปิดได้", () => many(() => {
+  const p = fullPool(mods, { t: ["ring", "default"] }, 70), it = newItem(); apply("alchemy", it, p, { rng }); useBone(it, bone("Ancient"), [], p);
+  reveal(it, it.mods.findIndex((m) => m.hid), p, { rng }); assert.equal(it.offer.list.length, 3);
+  assert.ok(it.offer.list.every((m) => m.m.l >= 40 || m.m.l === m.fam.open[0].m.l));
+}));
+test("Putrefaction, Sanctification, Blessed, Homogenising, Catalysing และ Fracture", () => {
+  let hit = 0;
+  many(() => {
+    let it = full(); useBone(it, bone("Preserved"), kinds("Putrefaction")); assert.ok(it.mods.length === 6 && it.mods.every((m) => m.hid) && !canUse("chaos", it, dp));
+    for (let i = 0; i < 6; i++) { reveal(it, i, dp, { rng }); assert.ok(it.offer.list.every((m) => !m.fam.d)); take(it, 0); }
+    it = full(); const before = it.mods.map((m) => m.roll); it.imp = [0.5];
+    apply("divine", it, dp, { rng, omens: kinds("the Blessed") }); assert.ok(it.imp[0] !== 0.5); assert.deepEqual(it.mods.map((m) => m.roll), before);
+    apply("divine", it, dp, { rng, omens: kinds("Sanctification") }); assert.deepEqual(it.mods.map((m) => m.roll), before);
+    assert.ok(it.mods.every((m) => m.sc >= 0.78 && m.sc <= 1.22) && !canUse("divine", it, dp));
+    it = newItem(); it.rarity = "r"; const f = dp.find((x) => x.id === "pp1"), one = () => ({ fam: f, m: f.open[0].m, tier: 2, roll: 0, locked: false }); it.mods = [one()];
+    assert.ok(apply("exalt", it, dp, { rng, omens: kinds("Homogenising Exaltation") })); assert.equal(count(it, "p"), 2);
+    it.mods = [one()]; assert.ok(!canUse("exalt", it, dp, kinds("Catalysing Exaltation")));
+    it.q = { n: "x", k: ["fire"] }; apply("exalt", it, dp, { rng, omens: kinds("Catalysing Exaltation") }); hit += count(it, "s"); assert.equal(it.q, null);
+    it = newItem(); apply("alchemy", it, dp, { rng }); apply("annul", it, dp, { rng }); useBone(it, bone("Preserved")); assert.ok(it.mods.length === 4 && !canUse("fracture", it, dp));
+  });
+  assert.ok(hit > 330, String(hit));      // 7*5 / (7*5 + 5 หรือ 6) = ~86%
+  assert.equal(modText({ m: { t: "+3 to Level of x" }, roll: 0, sc: 1.17 }), "+4 to Level of x"); assert.equal(modText({ m: { t: "+3 to Level of x" }, roll: 0, sc: 1.16 }), "+3 to Level of x");
+  assert.deepEqual(catalystTags("Adds quality that enhances Armour, Evasion and Energy Shield modifiers on a ring or amulet Replaces"), ["armour", "evasion", "energy_shield"]);
+});
+test("หาวิธีสำหรับ mod เฉพาะ Desecrate: ใช้กระดูกเท่านั้น คิดค่า Omen ครบ", () => {
+  const d = dp.des.find((f) => f.h === "ulaman" && f.g === "s"), goal = [{ id: "pp1", tier: 4 }, { id: d.id, tier: 1 }], list = methodsFor(goal, dp);
+  assert.deepEqual([...new Set(list.map((m) => m.kind))], ["bone", "boneE", "boneL"]);
+  for (const m of list) {
+    const r = simulate(m, dp, goal, () => 1, { runs: 50, ms: 4000, rng }), n = r.used.map((u) => u.name);
+    assert.equal(r.wins, 50, m.id); assert.ok(n.includes("Omen of the Sovereign") && n.includes("Omen of Dextral Necromancy") && n.includes("Omen of Abyssal Echoes") === (m.kind === "boneE"), m.id);
+  }
+  assert.equal(goalError(dp.des.slice(0, 2).map((f) => ({ id: f.id, tier: 1 })), dp), "goalDes");
+  assert.equal(goalError([{ id: d.id, tier: 1 }], fullPool(dmods, { t: ["ring", "default"] }, 60)), "goalIlvl");
 });

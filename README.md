@@ -40,7 +40,7 @@
 | `history.py` | เก็บราคาวันละค่าไว้เอง 200 วัน |
 | `pob.py` | อ่าน PoB code / ลิงก์ pobb.in / ลิงก์ตัวละคร poe.ninja |
 | `js/pricing.js` | การคำนวณทั้งหมด (จับคู่ราคา รวมราคา Build แจ้งเตือน) |
-| `js/craft.js` | กฎของ Orb / Omen และตัวจำลองต้นทุน (ทุก mod ออกเท่ากัน เพราะเกมไม่เปิดเผยน้ำหนัก) |
+| `js/craft.js` | กฎของ Orb / Omen / Desecrate (กระดูก) และตัวจำลองต้นทุน (ทุก mod ออกเท่ากัน เพราะเกมไม่เปิดเผยน้ำหนัก) |
 | `js/essences.js` | Essence ให้ mod อะไร สร้างด้วย `python tools/essences.py` หลังแพตช์ใหม่ (poe2db) |
 | `js/extra.js` | ช่องวางของที่ PoB ไม่มีให้ เช่นของ Squire |
 | `js/modlist.js` | รายการ Prefix / Suffix ทั้งหมดของแต่ละฐาน |

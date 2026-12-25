@@ -12,7 +12,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "1.1.0"       # ต้องตรงกับชื่อ tag ของ Release (v1.1.0)
+VERSION = "1.2.0"       # ต้องตรงกับชื่อ tag ของ Release (v1.1.0)
 REPO = "CodeWithCloude/poe2-ninja-th"
 NAME = "POE2 Price Check"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"

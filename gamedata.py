@@ -33,15 +33,23 @@ def _load(name):
         return json.load(r)
 
 
+# แท็กภายในที่เกมไม่ได้โชว์เป็นชนิดของ mod
+HIDDEN = {"has_attack_mod", "flat_life_regen", "dot_multi", "drop"}
+
+
 def compact(raw_mods, raw_items):
     mods = []
     for v in raw_mods.values():
-        if v.get("domain") != "item" or v.get("generation_type") not in ("prefix", "suffix") or v.get("is_essence_only"):
+        if v.get("domain") not in ("item", "desecrated") or v.get("generation_type") not in ("prefix", "suffix") or v.get("is_essence_only"):
             continue
         if any(w["weight"] > 0 for w in v.get("spawn_weights", [])):
+            tags = v.get("implicit_tags") or []
+            lich = next((t[:-4] for t in tags if t in ("amanamu_mod", "kurgal_mod", "ulaman_mod")), None)
             mods.append({"f": v.get("type") or v["groups"][0], "x": v.get("groups") or [v.get("type")], "g": v["generation_type"][0],
                          "l": v.get("required_level", 0), "t": clean(v.get("text")),
-                         "w": [[w["tag"], w["weight"]] for w in v["spawn_weights"]]})
+                         "w": [[w["tag"], w["weight"]] for w in v["spawn_weights"]],
+                         "k": [t for t in tags if t not in HIDDEN and not t.endswith("_mod")],      # ชนิดของ mod (life, fire, ...)
+                         **({"d": 1} if v["domain"] == "desecrated" else {}), **({"h": lich} if lich else {})})
     bases, items = {}, {}
     for v in raw_items.values():
         if v.get("release_state") != "released":
@@ -51,7 +59,7 @@ def compact(raw_mods, raw_items):
             bases.setdefault(name, {"n": name, "c": v["item_class"], "t": v["tags"], "l": v.get("drop_level", 0),
                                     "i": [clean(raw_mods[i].get("text")) for i in v.get("implicits", []) if i in raw_mods]})
         # ของที่แก้ mod บนไอเทมได้: ใช้บอกว่ามีของคราฟใหม่หรือกฎเปลี่ยน
-        if v.get("item_class") in ("StackableCurrency", "Omen") and name and re.search(r"modif|Exalted|Chaos Orb|Essence", desc, re.I):
+        if v.get("item_class") in ("StackableCurrency", "Omen") and name and re.search(r"modif|Exalted|Chaos Orb|Essence|Desecrat|Sanctif", desc, re.I):
             items[name] = " ".join(desc.split())
     return {"bases": sorted(bases.values(), key=lambda b: (b["c"], b["l"], b["n"])), "mods": mods, "items": items}
 
@@ -59,7 +67,7 @@ def compact(raw_mods, raw_items):
 class GameData:
     """fmt = เลขรูปแบบไฟล์ย่อ เปลี่ยนโครงสร้างแล้วต้องเพิ่ม"""
 
-    def __init__(self, folder, name="craft", fmt=2, sources=("mods.min.json", "base_items.min.json"), build=compact):
+    def __init__(self, folder, name="craft", fmt=3, sources=("mods.min.json", "base_items.min.json"), build=compact):
         self.file, self.fmt, self.sources, self.build = Path(folder) / f"{name}.json", fmt, sources, build
         self.lock = threading.Lock()
         self.data, self.checked = None, 0
