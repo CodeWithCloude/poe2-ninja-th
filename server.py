@@ -5,8 +5,12 @@
 /api/classes           ความนิยมของแต่ละสาย
 /api/craft             ฐาน + mod สำหรับจำลองคราฟ (RePoE)
 /api/plan              Passive Tree + คลาส + Gem สำหรับวางแผน Build (RePoE)
+/api/text              ข้อความเกมภาษาไทย (RePoE)
 /api/history (POST)    ประวัติราคา {league, keys}
+/api/shot    (POST)    รับภาพ {png} -> {id}; GET /api/shot/<id> ได้ภาพคืน
+/api/scan-names, /api/scan-pictures (POST {id})   ชื่อ / รูปไอเทมที่เจอในภาพ (scan.py)
 /api/show    (POST)    เรียกหน้าต่างแอปที่เปิดอยู่ขึ้นมา
+/api/quit    (POST)    ปิดแอป
 /api/pob   (POST)      ถอด PoB code / ลิงก์ pobb.in
 """
 import json
@@ -18,11 +22,13 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import gametext
 import plandata
 import pob
 from gamedata import GameData
 from history import History
 from ninja import REFRESH, Ninja
+from scan import Scanner, from_browser
 
 ROOT = Path(__file__).resolve().parent
 PORT = next((int(a[7:]) for a in sys.argv if a.startswith("--port=")), 8772)     # ตอนแก้โค้ดใช้พอร์ตอื่น จะได้ไม่ชนแอปที่เปิดอยู่
@@ -32,9 +38,19 @@ TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".s
 # ตัว .exe เก็บข้อมูลไว้นอกโฟลเดอร์โปรแกรม build ใหม่แล้วไม่หาย
 USER = Path(os.environ["LOCALAPPDATA"]) / "POE2NinjaTH" if getattr(sys, "frozen", False) else ROOT / "userdata"
 history = History(USER / "history")
-ninja = Ninja(USER / "cache", history.record)
+scanner = Scanner(USER / "icons")
+
+
+def on_prices(league, items):
+    scanner.warm(league, items)
+    history.record(league, items)
+
+
+ninja = Ninja(USER / "cache", on_prices)
 game = GameData(USER)
 plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
+thai = GameData(USER, "thai", 1, gametext.SOURCES, gametext.compact)
+on_quit = []          # app.py ใส่ฟังก์ชันปิดโปรแกรม (ตัวติดตั้งเรียกก่อนลงทับ)
 on_show = []          # app.py ใส่ฟังก์ชันเปิดหน้าต่างไว้ที่นี่
 
 
@@ -69,6 +85,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, ninja.classes())
             if u.path == "/api/craft":
                 return self.send(200, game.get())
+            if u.path.startswith("/api/shot/"):
+                shot = scanner.shots.get(u.path[10:])
+                return self.send(200, shot["png"], "image/png") if shot else self.send(404, {"error": "errScan"})
+            if u.path == "/api/text":
+                return self.send(200, thai.get())
             if u.path == "/api/plan":
                 return self.send(200, plan.get())
             if u.path == "/api/prices":
@@ -77,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         except Exception as e:  # noqa: BLE001
             print("request failed:", ascii(e))
-            return self.send(502, {"error": "errCraft" if u.path in ("/api/craft", "/api/plan") else "errNinja"})
+            return self.send(502, {"error": "errCraft" if u.path in ("/api/craft", "/api/plan", "/api/text") else "errNinja"})
         return self.static(u.path)
 
     def prices(self, q):
@@ -103,10 +124,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
-        if self.path == "/api/show":
-            for f in on_show:
+        if self.path in ("/api/show", "/api/quit"):
+            for f in on_show if self.path == "/api/show" else on_quit:
                 f()
             return self.send(200, {})
+        if self.path.startswith(("/api/shot", "/api/scan-")):
+            return self.scan()
         if self.path not in ("/api/pob", "/api/history"):
             return self.send(404, {"error": "errServer"})
         try:
@@ -121,6 +144,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": str(e)})
         except (ValueError, KeyError, TypeError):
             return self.send(400, {"error": "errPobCode"})
+
+    def scan(self):
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 < size < 40_000_000:
+                raise ValueError("size")
+            body = json.loads(self.rfile.read(size))
+            if self.path == "/api/shot":
+                return self.send(200, {"id": scanner.add(*from_browser(body))})
+            if self.path == "/api/scan-names":
+                return self.send(200, scanner.names(str(body["id"])))
+            if self.path == "/api/scan-pictures":
+                return self.send(200, scanner.pictures(str(body["id"]), lambda: [i for s in list(ninja.data.values()) for c in s["cats"].values() for i in c]))
+            return self.send(404, {"error": "errServer"})
+        except Exception as e:  # noqa: BLE001 - ภาพเสีย หรือเครื่องไม่มี OCR
+            print("scan failed:", ascii(e))
+            return self.send(400, {"error": "errScan"})
 
     def log_message(self, *a):
         pass

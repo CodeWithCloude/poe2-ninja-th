@@ -1,0 +1,90 @@
+// แท็บแคปจอ + หน้าต่างผลเล็กข้างเมาส์ (เปิดหน้าเดียวกันด้วย #popup)
+import { $, S, api, change, esc, link, nameCell, num, prefs, price, savePrefs, toast, tradeUrl } from "./core.js";
+import { gt } from "./gametext.js";
+import { t } from "./i18n.js";
+import { matchScan, scanTotal } from "./match.js";
+
+export const popup = location.hash === "#popup";
+const KEYS = ["", ...Array.from({ length: 9 }, (_, i) => `F${i + 2}`)];
+const desk = () => window.pywebview?.api;
+let root = null, cur = null, job = 0;
+
+export function setKey(key = prefs.scanKey ?? "F4") {
+  return desk()?.scan_key(key, t("scanHint")).then((ok) => { if (!ok) toast(t("scanKeyBad", key)); return ok; });
+}
+
+export function render(el) {
+  root = el; el.className = "page scan";
+  el.innerHTML = popup ? `<div id="sres"></div>` : `<h2>${t("scanTitle")}</h2><p class="dim">${t("scanHow", prefs.scanKey ?? "F4")}</p>
+    ${desk() ? `<div class="tools"><button class="main" id="snap">${t("scanGo")}</button><label>${t("scanKey")} <select id="skey">${KEYS.map((k) => `<option value="${k}" ${k === (prefs.scanKey ?? "F4") ? "selected" : ""}>${k || t("scanOff")}</option>`).join("")}</select></label></div>` : ""}
+    <label class="drop" id="drop" tabindex="0"><input type="file" accept="image/*" id="sfile" hidden>${t("scanPaste")}</label><div id="sres"></div>`;
+  el.onclick = (e) => {
+    if (e.target.id === "snap") desk().scan_now();
+    const o = e.target.closest("[data-off]"); if (o) { const r = cur.rows[+o.dataset.off]; r.off = !r.off; paint(); }
+  };
+  el.onchange = async (e) => {
+    const d = e.target.dataset;
+    if (e.target.id === "skey") { prefs.scanKey = e.target.value; savePrefs(); await setKey(); render(root); }
+    else if (e.target.id === "sfile" && e.target.files[0]) send(e.target.files[0]);
+    else if (d.qty) { cur.rows[+d.qty].qty = Math.max(1, Math.round(+e.target.value) || 1); paint(); }
+    else if (d.pick) { const r = cur.rows[+d.pick]; r.hit = S.byKey.get(e.target.value); r.sure = true; paint(); }
+  };
+  const drop = $("#drop", el);
+  if (drop) {
+    drop.ondragover = (e) => e.preventDefault();
+    drop.ondrop = (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) send(e.dataTransfer.files[0]); };
+  }
+  paint();
+}
+document.addEventListener("paste", (e) => {
+  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+  if (f && root?.isConnected && !popup) send(f);
+});
+async function send(file) {
+  const png = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); });
+  try { open((await api("shot", { png })).id); } catch (e) { toast(e.known ? e.message : t("offline")); }
+}
+
+// มีภาพใหม่: ชื่อขึ้นก่อน (เร็ว) รูปตามมา
+export async function open(id) {
+  const mine = ++job;
+  cur = { id, rows: [], data: {}, busy: true }; paint();
+  const step = async (path) => { try { return await api(path, { id }); } catch (e) { return { err: e.known ? e.message : t("offline") }; } };
+  const names = step("scan-names").then((d) => { if (mine === job) { Object.assign(cur.data, d, { err: undefined }); cur.nameErr = d.err; redo(); } });
+  let d = await step("scan-pictures");
+  while (d.wait && mine === job) { cur.wait = d.wait; paint(); await new Promise((r) => setTimeout(r, 1500)); d = await step("scan-pictures"); }
+  await names;
+  if (mine !== job) return;
+  cur.data.hits = d.hits || []; cur.picErr = d.err; cur.busy = false; cur.wait = 0; redo();
+}
+function redo() { if (S.ready) cur.rows = matchScan(S.items, cur.data); paint(); }
+
+function row(r, i) {
+  const opts = [...new Map(r.items.map((x) => [x.n + x.b + x.cor, x])).values()].sort((a, b) => b.v - a.v).slice(0, 60);
+  const label = (x) => `${gt(x.n)}${x.b ? ` · ${gt(x.b)}` : ""}${x.cor ? ` · ${t("corrupted")}` : ""}`;
+  return `<tr class="${r.off ? "own" : ""}"><td>${nameCell(r.hit)}${r.sure ? "" : `<small class="warn">${t("scanMaybe", opts.length)}</small>`}
+      ${opts.length > 1 ? `<select data-pick="${i}" aria-label="${t("scanPick")}">${opts.map((x) => `<option value="${esc(x.k)}" ${x === r.hit ? "selected" : ""}>${esc(label(x))}</option>`).join("")}</select>` : ""}</td>
+    <td class="num"><input type="number" min="1" data-qty="${i}" value="${r.qty}" aria-label="${t("amount")}"></td>
+    <td class="num"><span class="price">${price(r.hit.v * r.qty)}</span><br>${change(r.hit.ch)}</td>
+    <td class="small">${r.hit.cnt != null ? link(tradeUrl(r.hit), t("trade")) : ""}<button class="ghost" data-off="${i}" aria-label="${t("remove")}: ${esc(r.hit.n)}">✕</button></td></tr>`;
+}
+function marks() {
+  const { w, h } = cur.data, l = cur.rows.flatMap((r, i) => r.off ? [] : (r.boxes || [r.box]).map((b) => [b, i]));
+  return w ? `<div class="shot"><img src="/api/shot/${cur.id}" alt="">${l.map(([b, i]) => `<i style="left:${b.x / w * 100}%;top:${b.y / h * 100}%;width:${b.w / w * 100}%;height:${b.h / h * 100}%"><b>${price(cur.rows[i].hit.v)}</b></i>`).join("")}</div>` : "";
+}
+function paint() {
+  const el = root && $("#sres", root); if (!el) return;
+  if (!cur) { el.innerHTML = popup ? `<p class="dim">${t("scanBusy")}</p>` : ""; return; }
+  const on = cur.rows.filter((r) => !r.off);
+  el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>`
+    : cur.busy ? "" : `<p>${t("scanNone")}</p>`}
+    ${cur.busy ? `<p class="dim">${cur.wait ? t("scanIcons", num(cur.wait)) : t("scanBusy")}</p>` : ""}
+    ${cur.nameErr || cur.picErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr)}</p>` : ""}
+    ${popup || !cur.rows.length ? "" : marks()}${cur.rows.length ? `<p class="dim small">${t("scanNote")}</p>` : ""}`;
+}
+export function update() {
+  if (!cur) return;
+  for (const r of cur.rows) r.hit = S.byKey.get(r.hit.k) || r.hit;
+  if (!cur.rows.length && !cur.busy) return redo();
+  if (!document.activeElement?.closest?.("#sres")) paint();
+}

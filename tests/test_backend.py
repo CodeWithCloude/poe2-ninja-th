@@ -10,7 +10,9 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import gamedata  # noqa: E402
+import gametext  # noqa: E402
 import history  # noqa: E402
+import icons  # noqa: E402
 import ninja  # noqa: E402
 import pob  # noqa: E402
 
@@ -32,6 +34,17 @@ class Pob(unittest.TestCase):
             with self.assertRaises(pob.PobError) as c:
                 pob.load(text)
             self.assertEqual(str(c.exception), err)
+
+    def test_links(self):
+        raw = "https://poe.ninja/poe2/pob/raw/"
+        for link, want in (("https://poe.ninja/poe2/profile/A-1/lg/character/Bob", raw + "profile/code/A-1/lg/Bob"),
+                           ("poe.ninja/poe2/builds/lg/character/A-1/B%C3%B6b?x=1#i=0", raw + "profile/code/A-1/lg/B%C3%B6b"),
+                           ("https://poe.ninja/poe2/pob/ab12", raw + "ab12"), ("https://pobb.in/u/me/xY_1", "https://pobb.in/xY_1/raw"),
+                           ("https://evil.test/poe.ninja/poe2/pob/a", None), ("eNrtabc", None)):
+            self.assertEqual(pob.raw_url(link), want)
+        with self.assertRaises(pob.PobError) as c:
+            pob.raw_url("https://poe.ninja/poe2/builds/lg")
+        self.assertEqual(str(c.exception), "errNinjaLink")
 
 
 class Prices(unittest.TestCase):
@@ -65,6 +78,38 @@ class Game(unittest.TestCase):
                 self.assertEqual(load.call_count, loads)
                 g.checked = 0
             self.assertEqual(g.data["stamp"]["patch"], "2")
+
+
+class GameText(unittest.TestCase):
+    def test_template(self):
+        self.assertEqual(gametext.template("{0}% more per 10 Life", "ก {0}"), ("#% more per # life", ["ก {0}", [0, "10"]]))
+        self.assertEqual(gametext.text("+{0} to [Life|Life]"), "{0} to Life")
+        self.assertEqual(gametext.text("<size:37>{ปลดพันธะ}"), "ปลดพันธะ")
+
+
+class Pictures(unittest.TestCase):
+    def test_finds_icon_on_grid(self):
+        import numpy as np
+        from PIL import Image
+        rng = np.random.default_rng(1)
+        ic = icons.Icons("unused")
+        for n in range(12):
+            a = np.zeros((108, 108, 4), np.uint8)
+            a[14:94, 14:94, :3] = np.kron(rng.integers(0, 255, (8, 8, 3)), np.ones((10, 10, 1)))
+            a[14:94, 14:94, 3] = 255
+            ic.im[f"u{n}"] = (Image.fromarray(a, "RGBA"), (1, 1))
+        im = Image.new("RGB", (420, 160), (12, 14, 40))
+        for u, x, y in (("u3", 53, 53), ("u7", 210, 0)):
+            t = ic.im[u][0].resize((53, 53))
+            im.paste(t, (x, y), t)
+        got = ic.find(im, 1080)
+        self.assertEqual(sorted(h["img"] for h in got), ["u3", "u7"])
+        self.assertTrue(all(abs(h["x"] - {"u3": 53, "u7": 210}[h["img"]]) < 5 for h in got))
+        self.assertEqual([h["img"] for h in ic.find(im, 1080, at=(230, 20))], ["u7"])
+        self.assertEqual(ic.find(Image.new("RGB", (300, 200), (12, 14, 40)), 1080), [])
+
+    def test_icon_size(self):
+        self.assertEqual(icons.cells("https://assets.poe.ninja/x.webp", (108, 108)), (1, 1))
 
 
 class Hist(unittest.TestCase):

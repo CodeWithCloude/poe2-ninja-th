@@ -1,4 +1,5 @@
 // สถานะกลาง การตั้งค่าที่จำไว้ และตัวช่วยแสดงผล
+import { gt } from "./gametext.js";
 import { t } from "./i18n.js";
 import { autoUnit, history, isThin, toUnit } from "./pricing.js";
 
@@ -39,8 +40,8 @@ export function spark(i, w = 84, h = 28) {
 }
 
 export const nameCell = (i, extra = "") => `<div class="it">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : ""}<div>
-  <span class="nm ${i.cat?.startsWith("Unique") ? "u" : ""}">${esc(i.n)}</span>
-  <small>${esc(i.b || t(i.cat))}${i.cor ? ` · <span class="down">${t("corrupted")}</span>` : ""}${isThin(i) ? ` · <span class="warn">${t("low")}</span>` : ""}${extra}</small></div></div>`;
+  <span class="nm ${i.cat?.startsWith("Unique") ? "u" : ""}" ${gt(i.n) === i.n ? "" : `title="${esc(i.n)}"`}>${esc(gt(i.n))}</span>
+  <small>${esc(i.b ? gt(i.b) : t(i.cat))}${i.cor ? ` · <span class="down">${t("corrupted")}</span>` : ""}${isThin(i) ? ` · <span class="warn">${t("low")}</span>` : ""}${extra}</small></div></div>`;
 
 export function tradeUrl(it) {
   const query = { status: { option: "any" }, stats: [{ type: "and", filters: [] }] };

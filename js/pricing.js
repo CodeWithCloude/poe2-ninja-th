@@ -10,16 +10,15 @@ export const autoUnit = (div) => Math.abs(div) >= 1 ? "div" : "ex";
 export const isThin = (i) => i.cnt != null ? i.cnt < 5 : i.vol < 1;
 
 export function search(items, { q = "", cat = "", min = null, max = null }) {
-  let words = q.trim().toLowerCase();
-  for (const [th, en] of Object.entries(ALIAS)) words = words.replaceAll(th, en);
-  words = words.split(/\s+/).filter(Boolean);
+  const alias = (w) => Object.entries(ALIAS).reduce((s, [th, en]) => s.replaceAll(th, en), w);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean).map((w) => [w, alias(w)]);
   return items.filter((i) => {
     if (cat && i.cat !== cat) return false;
     if (min != null && i.v < min) return false;
     if (max != null && i.v > max) return false;
     if (!words.length) return true;
-    const hay = `${i.n} ${i.b || ""} ${(i.mods || []).join(" ")}`.toLowerCase();
-    return words.every((w) => hay.includes(w));
+    const hay = i.h || `${i.n} ${i.b || ""} ${(i.mods || []).join(" ")}`.toLowerCase();      // h = รวมข้อความไทยแล้ว (main.js)
+    return words.every((w) => w.some((x) => hay.includes(x)));
   });
 }
 
@@ -43,6 +42,23 @@ export function findUnique(items, it) {
   const cor = pool.filter((i) => i.cor === it.cor);
   const hit = (cor.length ? cor : pool).toSorted((a, b) => a.v - b.v)[0];
   return hit ? { hit, otherBase: !base.length } : null;
+}
+
+// ข้อความจากปุ่ม Copy ของ poe.ninja หรือ Ctrl+C ในเกม (หลายชิ้นต่อกันได้) หรือชื่อ Unique เฉย ๆ -> รายการของ
+export function parseCopied(text, items) {
+  const s = String(text || "").trim(), RAR = { rare: "RARE", unique: "UNIQUE", magic: "MAGIC" };
+  if (!/^Rarity:/m.test(s)) {
+    const i = s && items.find((x) => x.cat.startsWith("Unique") && x.n.toLowerCase() === s.toLowerCase());
+    return i ? [{ rarity: "UNIQUE", n: i.n, b: i.b, cor: false, runes: [], mods: [] }] : [];
+  }
+  return s.split(/^(?=Rarity:)/m).flatMap((part) => {
+    const parts = part.split(/^-{4,}\s*$/m).map((x) => x.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("Item Class:")));
+    const rarity = RAR[(parts[0][0] || "").replace("Rarity:", "").trim().toLowerCase()], n = parts[0][1];
+    if (!rarity || !n) return [];
+    const at = parts.findIndex((p) => p.some((l) => l.startsWith("Item Level:"))), all = parts.slice(at + 1).flat();
+    return [{ rarity, n, b: parts[0][2] || "", cor: all.includes("Corrupted"), runes: [],
+      mods: at < 0 ? [] : all.filter((l) => l !== "Corrupted").map((l) => l.replace(/ \((rune|fractured|desecrated|crafted|implicit|enchant)\)$/, "")) }];
+  });
 }
 
 const RUNES = new Set(["Runes", "SoulCores", "Idols", "Abyss", "Verisium"]);

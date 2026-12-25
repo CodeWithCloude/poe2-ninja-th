@@ -1,10 +1,12 @@
 r"""python build.py  -> สร้าง .exe แล้วติดตั้งลง %LOCALAPPDATA%\Programs พร้อมไอคอนบนเดสก์ท็อปและ Start Menu
 --no-install = สร้างอย่างเดียว · --install-only = ติดตั้งจาก dist/ ที่สร้างไว้แล้ว
-ต้องมี: pip install pywebview pyinstaller pillow"""
+ต้องมี: pip install pywebview pyinstaller pillow numpy"""
 import os
 import shutil
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 
@@ -39,8 +41,16 @@ def install():
     target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NAME
     if target.exists():
         try:
-            (target / f"{NAME}.exe").unlink(missing_ok=True)    # แอปเปิดอยู่จะลบไม่ได้: หยุดก่อนไฟล์อื่นหาย
-        except PermissionError:
+            urllib.request.urlopen(urllib.request.Request("http://localhost:8772/api/quit", data=b"{}", method="POST"), timeout=5).close()
+        except OSError:
+            pass        # ไม่ได้เปิดอยู่
+        for _ in range(20):
+            try:
+                (target / f"{NAME}.exe").unlink(missing_ok=True)    # แอปเปิดอยู่จะลบไม่ได้: หยุดก่อนไฟล์อื่นหาย
+                break
+            except PermissionError:
+                time.sleep(0.5)
+        else:
             sys.exit("ปิดแอป POE2 Price Check ก่อน (คลิกขวาไอคอนข้างนาฬิกา > ปิดโปรแกรม) แล้วรันใหม่")
         shutil.rmtree(target)
     shutil.copytree(ROOT / "dist" / NAME, target)

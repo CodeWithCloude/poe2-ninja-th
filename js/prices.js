@@ -1,6 +1,7 @@
 // แท็บราคา: ค้นหา กรอง เรียง กดแถวดูราคาย้อนหลังและ mod
 import { $, S, api, change, esc, link, nameCell, num, price, spark, tradeUrl } from "./core.js";
 import { chart } from "./chart.js";
+import { gt } from "./gametext.js";
 import { t } from "./i18n.js";
 import { history, search } from "./pricing.js";
 import { isWatched, toggleWatch } from "./watch.js";
@@ -45,8 +46,8 @@ function onList(e) {
 
 const detail = (i) => {
   const h = history(i), u = i.cat.startsWith("Unique");
-  return `<tr class="more"><td colspan="6"><div class="tip ${u ? "" : "c"}"><header>${esc(i.n)}${i.b ? `<br>${esc(i.b)}` : ""}</header>
-    ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+  return `<tr class="more"><td colspan="6"><div class="tip ${u ? "" : "c"}"><header>${esc(gt(i.n))}${i.b ? `<br>${esc(gt(i.b))}` : ""}</header>
+    ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(gt(m))}</li>`).join("")}</ul>` : ""}
     <div class="hist"></div>${h.length ? `<table><caption>${t("perDay")}</caption>${h.map((v, k) => `<tr><td class="dim">${t("day", h.length - 1 - k)}</td><td class="num">${price(v)}</td></tr>`).reverse().join("")}</table>` : ""}
     ${i.cnt != null ? link(tradeUrl(i), t("trade")) : ""}</div></td></tr>`;
 };
@@ -57,7 +58,7 @@ async function loadHistory() {
 }
 
 export function update() {
-  const val = (i) => f.sort === "n" ? i.n : f.sort === "s" ? i.cnt ?? i.vol : i[f.sort] ?? -Infinity;
+  const val = (i) => f.sort === "n" ? gt(i.n) : f.sort === "s" ? i.cnt ?? i.vol : i[f.sort] ?? -Infinity;
   const all = search(S.items, f).sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * f.dir);
   const th = (k, label, c = "") => `<th class="${c}" ${f.sort === k ? `aria-sort="${f.dir > 0 ? "ascending" : "descending"}"` : ""}><button data-sort="${k}">${label}${f.sort === k ? (f.dir > 0 ? " ↑" : " ↓") : ""}</button></th>`;
   $("#list", root).innerHTML = `<p class="dim small">${t("found", num(all.length))}</p>` + (!all.length ? `<p>${t("none")}</p>` : `<div class="scroll"><table>

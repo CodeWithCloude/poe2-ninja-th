@@ -1,5 +1,6 @@
 // แท็บรายการโปรด + แจ้งเตือนเมื่อถึงราคาที่ตั้ง (แยกรายการตามลีก)
 import { S, change, esc, nameCell, orb, prefs, savePrefs, price, priceText, spark, store, toast } from "./core.js";
+import { gt } from "./gametext.js";
 import { t } from "./i18n.js";
 import { checkAlert, fromUnit, toUnit } from "./pricing.js";
 
@@ -22,7 +23,7 @@ export function runAlerts() {
     if (!i) continue;
     const a = checkAlert(w, i.v);
     if (a.fire) {
-      const msg = t("alertMsg", w.n, priceText(i.v));
+      const msg = t("alertMsg", gt(w.n), priceText(i.v));
       toast(msg, 30000);
       if (window.pywebview?.api) window.pywebview.api.notify(t("title"), msg);
       else if (globalThis.Notification?.permission === "granted") new Notification(t("title"), { body: msg });
@@ -60,7 +61,7 @@ export function update(force) {
     ${!ws.length ? `<p>${t("watchEmpty")}</p>` : `<div class="scroll"><table><thead><tr><th>${t("item")}</th><th class="num">${t("price")}</th><th class="num opt">${t("sinceAdd")}</th><th class="opt">${t("trend")}</th><th>${t("alertWhen")}</th><th></th></tr></thead>
     <tbody>${ws.map((w) => {
       const i = S.byKey.get(w.k), hit = i && checkAlert(w, i.v).hit, k = esc(w.k);
-      return `<tr><td>${i ? nameCell(i) : `${esc(w.n)}<br><small class="warn">${t("gone")}</small>`}</td><td class="num price">${price(i?.v)}</td>
+      return `<tr><td>${i ? nameCell(i) : `${esc(gt(w.n))}<br><small class="warn">${t("gone")}</small>`}</td><td class="num price">${price(i?.v)}</td>
         <td class="num opt">${change(i && w.v0 ? (i.v / w.v0 - 1) * 100 : null)}</td><td class="opt">${i ? spark(i) : ""}</td>
         <td><div class="row"><select data-k="${k}" aria-label="${t("alertWhen")}"><option value="below" ${w.dir === "below" ? "selected" : ""}>${t("below")}</option><option value="above" ${w.dir === "above" ? "selected" : ""}>${t("above")}</option></select>
         <input type="number" min="0" step="any" data-k="${k}" aria-label="${t("alertWhen")} (${u})" value="${w.target == null ? "" : +toUnit(w.target, u, S.rates).toPrecision(5)}"> ${orb(u)}</div>${hit ? `<b class="up small">${t("hit")}</b>` : ""}</td>

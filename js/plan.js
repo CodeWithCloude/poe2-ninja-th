@@ -2,7 +2,9 @@
 import { $, S, api, change, esc, link, nameCell, num, price, store, toast, tradeUrl } from "./core.js";
 import { chart } from "./chart.js";
 import { makePool } from "./craft.js";
-import { t } from "./i18n.js";
+import { bindExtra, extraForm, squireNote } from "./extra.js";
+import { gt, hay, isName } from "./gametext.js";
+import { slotName, t } from "./i18n.js";
 import { SLOTS, comparePlans, fromPob, gearList, keyStats, makeTree, newPlan, planLines, pricePlan, slotClasses, sumLines, totalHistory, uniquesFor } from "./planner.js";
 import { findUnique } from "./pricing.js";
 import { preset } from "./sim.js";
@@ -14,7 +16,7 @@ const cur = () => plans.find((p) => p.id === curId);
 const save = () => { store.set("plans", plans); store.set("plan", curId); };
 const cls = (p) => P.classes.find((c) => c.n === p.cls);
 const ascName = (p) => cls(p).asc.find((a) => a.i === p.asc)?.n || "";
-const line = (s) => s.split("\n").join(", ");
+const line = (s) => gt(s).split("\n").join(", ");
 const pool = (base) => { const b = C.bases.find((x) => x.n === base); return b ? makePool(C.mods, b, ILVL) : []; };
 function addPlan(p) { p.id = String(Date.now()) + plans.length; p.name ||= ascName(p); plans.unshift(p); curId = p.id; edit = null; resetUndo(); save(); }
 
@@ -34,6 +36,7 @@ export async function render(el) {
   el.onclick = onClick; el.onchange = onChange;
   el.oninput = (e) => { if (e.target.id === "eq") { q = e.target.value; $("#elist", root).innerHTML = editList(); } };
   $("#ptop", el).onsubmit = importPob;
+  bindExtra($("#pbody", el), (list) => { (cur().extra ||= []).push(...list.map((i) => ({ u: i.rarity === "UNIQUE", n: i.n, b: i.b, cor: i.cor, mods: i.mods.map((x) => ({ t: x })), price: null }))); redraw(); });
   top(); body();
 }
 
@@ -48,7 +51,7 @@ function top() {
   const p = cur(), opt = (v, n, on) => `<option value="${esc(v)}" ${on ? "selected" : ""}>${esc(n)}</option>`;
   $("#ptop", root).innerHTML = `<div class="tools">${plans.length ? `<select id="pick" aria-label="${t("planPick")}">${plans.map((x) => opt(x.id, x.name, x.id === curId)).join("")}</select>` : ""}
       <button data-act="new">${t("planNew")}</button>${p ? `<button data-act="copy">${t("planCopy")}</button><button class="ghost" data-act="del">${t("remove")}</button>` : ""}</div>
-    <details ${p ? "" : "open"}><summary>${t("planImport")}</summary><form class="tools"><input id="ppob" class="grow" placeholder="https://pobb.in/…" aria-label="${t("planImport")}" spellcheck="false"><button class="main">${t("planImportGo")}</button></form><p class="err" id="perr" role="alert"></p></details>
+    <details ${p ? "" : "open"}><summary>${t("planImport")}</summary><form class="tools"><input id="ppob" class="grow" placeholder="https://poe.ninja/poe2/…/character/…" aria-label="${t("planImport")}" spellcheck="false"><button class="main">${t("planImportGo")}</button></form><p class="err" id="perr" role="alert"></p></details>
     ${!p ? `<p>${t("planEmpty")}</p>` : `<div class="tools ptools"><input class="title" data-f="name" value="${esc(p.name)}" aria-label="${t("buildName")}">
       <select data-f="cls" aria-label="${t("cls")}">${P.classes.map((c) => opt(c.n, c.n, c.n === p.cls)).join("")}</select>
       <select data-f="asc" aria-label="Ascendancy">${cls(p).asc.map((a) => opt(a.i, a.n, a.i === p.asc)).join("")}</select>
@@ -59,7 +62,7 @@ function top() {
 function sum() {
   const p = cur(), r = pricePlan(p, S.items), k = keyStats(planLines(p, tree, S.items, findUnique), cls(p).s);
   $("#psum", root).innerHTML = `<div class="psum"><div><small class="dim">${t("planTotal")}</small><div class="total">${price(r.total)}</div>${r.missing ? `<small class="warn">${t("costMissing", r.missing)}</small>` : ""}</div>
-    <dl>${[["Life", `+${num(k.life)} · ${num(k.lifePct)}%`], ["Fire", k.res[0] + "%"], ["Cold", k.res[1] + "%"], ["Lightning", k.res[2] + "%"], ["Chaos", k.res[3] + "%"], ["Str / Dex / Int", k.att.map((x) => Math.round(x)).join(" / ")], ["Spirit", num(k.spirit)], ["Move", num(k.move) + "%"]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl></div>`;
+    <dl>${[["st_life", `+${num(k.life)} · ${num(k.lifePct)}%`], ["st_fire", k.res[0] + "%"], ["st_cold", k.res[1] + "%"], ["st_light", k.res[2] + "%"], ["st_chaos", k.res[3] + "%"], ["Str / Dex / Int", k.att.map((x) => Math.round(x)).join(" / ")], ["st_spirit", num(k.spirit)], ["st_move", num(k.move) + "%"]].map(([a, b]) => `<div><dt>${t(a)}</dt><dd>${b}</dd></div>`).join("")}</dl></div>`;
 }
 function body() {
   const el = $("#pbody", root), p = cur();
@@ -83,14 +86,17 @@ function gear() {
   const pr = pricePlan(p, S.items).rows;
   const row = ([s, g]) => {
     const r = g && pr.find((x) => x.slot === s);
-    return `<tr class="item" data-slot="${s}" tabindex="0" aria-expanded="${edit?.slot === s}"><td class="dim small">${s}</td><td>${!g ? `<span class="dim">${t("planPickItem")}</span>`
-      : r.hit ? nameCell(r.hit) : `<span class="nm ${g.u ? "u" : "r"}">${esc(g.n)}</span><br><small class="dim">${[g.b === g.n ? "" : esc(g.b), g.mods?.length ? `${g.mods.length} mod` : ""].filter(Boolean).join(" · ")}</small>`}</td>
+    return `<tr class="item" data-slot="${s}" tabindex="0" aria-expanded="${edit?.slot === s}"><td class="dim small">${slotName(s)}</td><td>${!g ? `<span class="dim">${t("planPickItem")}</span>`
+      : r.hit ? nameCell(r.hit) : `<span class="nm ${g.u ? "u" : "r"}">${esc(gt(g.n))}</span><br><small class="dim">${[g.b === g.n ? "" : esc(gt(g.b)), g.mods?.length ? `${g.mods.length} mod` : ""].filter(Boolean).join(" · ")}</small>`}</td>
       <td class="num price">${g ? r.v == null ? `<small class="warn">${t("planNoPrice")}</small>` : price(r.v) : ""}</td><td class="num opt">${r?.hit ? change(r.hit.ch) : ""}</td></tr>${edit?.slot === s ? `<tr class="more"><td colspan="4">${editor(s, g)}</td></tr>` : ""}`;
   };
   const extra = pr.filter((r) => r.slot === "runeSlot");
-  return `<div class="scroll"><table class="gear"><tbody>${rows.map(row).join("")}</tbody></table></div><p><button data-act="jewel">${t("planAddJewel")}</button></p>
-    <section><h3>Rune / Soul Core</h3><div class="tools"><input list="runes" id="rune" placeholder="${t("planRune")}" aria-label="${t("planRune")}"><datalist id="runes">${S.items.filter((i) => ["Runes", "SoulCores", "Idols"].includes(i.cat)).map((i) => `<option value="${esc(i.n)}">`).join("")}</datalist><button data-act="rune">${t("planAdd")}</button></div>
-    ${extra.length ? `<table><tbody>${extra.map((r) => `<tr><td>${r.hit ? nameCell(r.hit) : esc(r.n)}</td><td class="num"><input type="number" min="0" max="20" data-rune="${esc(r.n)}" value="${r.qty}" style="width:68px" aria-label="${t("amount")}: ${esc(r.n)}"></td><td class="num price">${price(r.v)}</td></tr>`).join("")}</tbody></table>` : ""}</section>
+  return `${squireNote(p.skills.map((s) => s.n), p.extra?.length || 0)}<div class="scroll"><table class="gear"><tbody>${rows.map(row).join("")}</tbody></table></div><p><button data-act="jewel">${t("planAddJewel")}</button></p>
+    ${extraForm()}
+    ${p.extra?.length ? `<table><tbody>${p.extra.map((g, i) => { const r = pr.find((x) => x.slot === `Extra ${i + 1}`); return `<tr><td>${r.hit ? nameCell(r.hit) : `<span class="nm ${g.u ? "u" : "r"}">${esc(gt(g.n))}</span><br><small class="dim">${esc(gt(g.b))}</small>`}</td>
+      <td class="num price">${r.hit ? price(r.v) : `<input type="number" min="0" step="any" data-xprice="${i}" value="${g.price ?? ""}" placeholder="div" style="width:90px" aria-label="${t("manual")}: ${esc(g.n)}">`}</td><td class="num"><button class="ghost" data-delx="${i}" aria-label="${t("remove")}: ${esc(g.n)}">✕</button></td></tr>`; }).join("")}</tbody></table>` : ""}
+    <section><h3>${t("runeSlot")}</h3><div class="tools"><input list="runes" id="rune" placeholder="${t("planRune")}" aria-label="${t("planRune")}"><datalist id="runes">${S.items.filter((i) => ["Runes", "SoulCores", "Idols"].includes(i.cat)).map((i) => `<option value="${esc(i.n)}" label="${esc(gt(i.n))}">`).join("")}</datalist><button data-act="rune">${t("planAdd")}</button></div>
+    ${extra.length ? `<table><tbody>${extra.map((r) => `<tr><td>${r.hit ? nameCell(r.hit) : esc(gt(r.n))}</td><td class="num"><input type="number" min="0" max="20" data-rune="${esc(r.n)}" value="${r.qty}" style="width:68px" aria-label="${t("amount")}: ${esc(r.n)}"></td><td class="num price">${price(r.v)}</td></tr>`).join("")}</tbody></table>` : ""}</section>
     <section><h3>${t("histTitle")}</h3><div id="phist" class="dim small">${t("histWait")}</div></section>`;
 }
 function editor(s, g) {
@@ -100,7 +106,7 @@ function editor(s, g) {
 }
 function rareTop(k, g) {
   const cl = slotClasses(k), r = g && !g.u ? g : null, bases = C.bases.filter((b) => cl.includes(b.c)), imported = r?.mods.some((m) => !m.id);
-  return `<div class="tools"><select id="ebase" aria-label="${t("simBase")}"><option value="">${t("planBase")}</option>${bases.map((b) => `<option ${r?.b === b.n ? "selected" : ""}>${esc(b.n)}</option>`).join("")}</select>
+  return `<div class="tools"><select id="ebase" aria-label="${t("simBase")}"><option value="">${t("planBase")}</option>${bases.map((b) => `<option value="${esc(b.n)}" ${r?.b === b.n ? "selected" : ""}>${esc(gt(b.n))}</option>`).join("")}</select>
       <label>${t("manual")} <input type="number" id="eprice" min="0" step="any" value="${r?.price ?? ""}" ${r ? "" : "disabled"}></label>${r && !imported && r.mods.length ? `<button data-act="sim">${t("planSim")}</button>` : ""}</div>
     ${r?.mods.length ? `<ul class="emods">${r.mods.map((m, i) => `<li>${m.id ? tierPick(r, m, i) : `<span class="m">${esc(line(m.t))}</span>`} <button class="ghost" data-delmod="${i}" aria-label="${t("remove")}">✕</button></li>`).join("")}</ul>` : ""}`;
 }
@@ -111,12 +117,12 @@ function tierPick(g, m, i) {
 function editList() {
   const s = edit.slot, g = slotOf(s), w = q.toLowerCase();
   if (edit.u) {
-    const l = uniquesFor(kindOf(s), S.items, C.bases).filter((i) => `${i.n} ${i.b} ${i.mods.join(" ")}`.toLowerCase().includes(w)).sort((a, b) => b.v - a.v);
-    return `<table><tbody>${l.slice(0, 40).map((i) => `<tr class="item" data-u="${esc(i.k)}" tabindex="0" title="${esc(i.mods.join("\n"))}"><td>${nameCell(i)}</td><td class="num price">${price(i.v)}</td></tr>`).join("")}</tbody></table>${l.length > 40 ? `<p class="dim small">${t("planMore", l.length - 40)}</p>` : l.length ? "" : `<p class="dim">${t("none")}</p>`}`;
+    const l = uniquesFor(kindOf(s), S.items, C.bases).filter((i) => (i.h || hay(i.n, i.b, ...i.mods)).includes(w)).sort((a, b) => b.v - a.v);
+    return `<table><tbody>${l.slice(0, 40).map((i) => `<tr class="item" data-u="${esc(i.k)}" tabindex="0" title="${esc(i.mods.map(gt).join("\n"))}"><td>${nameCell(i)}</td><td class="num price">${price(i.v)}</td></tr>`).join("")}</tbody></table>${l.length > 40 ? `<p class="dim small">${t("planMore", l.length - 40)}</p>` : l.length ? "" : `<p class="dim">${t("none")}</p>`}`;
   }
   if (!g || g.u) return `<p class="dim">${t("planBaseFirst")}</p>`;
   const used = g.mods.filter((m) => m.id), fams = pool(g.b), x = new Set(used.flatMap((m) => fams.find((f) => f.id === m.id)?.x || []));
-  return `<div class="two">${["p", "s"].map((sd) => { const full = used.filter((m) => m.id[0] === sd).length >= 3; return `<div><h3>${sd === "p" ? "Prefix" : "Suffix"}</h3>${fams.filter((f) => f.g === sd && line(f.open[0].m.t).toLowerCase().includes(w)).map((f) => `<button class="fam" data-fam="${esc(f.id)}" ${full || f.x.some((k) => x.has(k)) ? "disabled" : ""}>${esc(line(f.open[0].m.t))}</button>`).join("") || "–"}</div>`; }).join("")}</div>`;
+  return `<div class="two">${["p", "s"].map((sd) => { const full = used.filter((m) => m.id[0] === sd).length >= 3; return `<div><h3>${sd === "p" ? "Prefix" : "Suffix"}</h3>${fams.filter((f) => f.g === sd && hay(f.open[0].m.t).includes(w)).map((f) => `<button class="fam" data-fam="${esc(f.id)}" ${full || f.x.some((k) => x.has(k)) ? "disabled" : ""}>${esc(line(f.open[0].m.t))}</button>`).join("") || "–"}</div>`; }).join("")}</div>`;
 }
 async function history() {
   const rows = pricePlan(cur(), S.items).rows, keys = [...new Set(rows.filter((r) => r.hit).map((r) => r.hit.k))], el = $("#phist", root);
@@ -128,18 +134,18 @@ async function history() {
 // ---------- สกิล ----------
 function skill() {
   const p = cur(), lin = new Map(S.items.filter((i) => i.cat === "LineageSupportGems").map((i) => [i.n, i]));
-  const chip = (n, si, i) => `<span class="gem ${lin.has(n) ? "u" : ""}">${esc(n)}${lin.has(n) ? ` ${price(lin.get(n).v)}` : ""} <button class="ghost" data-delsup="${si},${i}" aria-label="${t("remove")}: ${esc(n)}">✕</button></span>`;
-  return `<div class="tools"><input list="skills" id="skill" placeholder="${t("planSkill")}" aria-label="${t("planSkill")}"><datalist id="skills">${P.skills.map((s) => `<option value="${esc(s.n)}">`).join("")}</datalist><button data-act="skill">${t("planAdd")}</button></div>
-    <datalist id="sups">${P.supports.map((s) => `<option value="${esc(s)}">`).join("")}</datalist>
-    ${p.skills.map((s, i) => { const rec = (P.skills.find((x) => x.n === s.n)?.r || []).filter((r) => !s.sup.includes(r)).slice(0, 8); return `<section class="skill"><div class="row"><span class="nm">${esc(s.n)}</span><span class="grow"></span><button class="ghost" data-delskill="${i}">${t("remove")}</button></div>
-      <div>${s.sup.map((n, k) => chip(n, i, k)).join("")}</div>${s.sup.length < 5 ? `<div class="tools"><input list="sups" data-sup="${i}" placeholder="${t("planSup")}" aria-label="${t("planSup")}: ${esc(s.n)}"></div>${rec.length ? `<p class="small dim">${t("planRec")} ${rec.map((r) => `<button class="link" data-rec="${i}|${esc(r)}">${esc(r)}</button>`).join(", ")}</p>` : ""}` : ""}</section>`; }).join("") || `<p class="dim">${t("planNoSkill")}</p>`}
+  const chip = (n, si, i) => `<span class="gem ${lin.has(n) ? "u" : ""}">${esc(gt(n))}${lin.has(n) ? ` ${price(lin.get(n).v)}` : ""} <button class="ghost" data-delsup="${si},${i}" aria-label="${t("remove")}: ${esc(n)}">✕</button></span>`;
+  return `<div class="tools"><input list="skills" id="skill" placeholder="${t("planSkill")}" aria-label="${t("planSkill")}"><datalist id="skills">${P.skills.map((s) => `<option value="${esc(s.n)}" label="${esc(gt(s.n))}">`).join("")}</datalist><button data-act="skill">${t("planAdd")}</button></div>
+    <datalist id="sups">${P.supports.map((s) => `<option value="${esc(s)}" label="${esc(gt(s))}">`).join("")}</datalist>
+    ${p.skills.map((s, i) => { const rec = (P.skills.find((x) => x.n === s.n)?.r || []).filter((r) => !s.sup.includes(r)).slice(0, 8); return `<section class="skill"><div class="row"><span class="nm">${esc(gt(s.n))}</span><span class="grow"></span><button class="ghost" data-delskill="${i}">${t("remove")}</button></div>
+      <div>${s.sup.map((n, k) => chip(n, i, k)).join("")}</div>${s.sup.length < 5 ? `<div class="tools"><input list="sups" data-sup="${i}" placeholder="${t("planSup")}" aria-label="${t("planSup")}: ${esc(s.n)}"></div>${rec.length ? `<p class="small dim">${t("planRec")} ${rec.map((r) => `<button class="link" data-rec="${i}|${esc(r)}">${esc(gt(r))}</button>`).join(", ")}</p>` : ""}` : ""}</section>`; }).join("") || `<p class="dim">${t("planNoSkill")}</p>`}
     <p class="dim small">${t("planGemNote")}</p>`;
 }
 
 // ---------- รวม Stat ----------
 function stat() {
   const l = sumLines(planLines(cur(), tree, S.items, findUnique)).sort((a, b) => b.n - a.n || a.t.localeCompare(b.t));
-  return `<p class="dim small">${t("planStatNote")}</p><div class="stats">${l.map((x) => `<div>${esc(x.t)}${x.n > 1 ? ` <small class="dim">×${x.n}</small>` : ""}</div>`).join("") || `<p>${t("planNoStat")}</p>`}</div>`;
+  return `<p class="dim small">${t("planStatNote")}</p><div class="stats">${l.map((x) => `<div>${esc(gt(x.t))}${x.n > 1 ? ` <small class="dim">×${x.n}</small>` : ""}</div>`).join("") || `<p>${t("planNoStat")}</p>`}</div>`;
 }
 
 // ---------- เทียบ ----------
@@ -147,20 +153,20 @@ function versus() {
   const a = cur(), others = plans.filter((p) => p.id !== curId);
   if (!others.length) return `<p>${t("vsNeed")}</p>`;
   const b = others.find((p) => p.id === vs) || others[0], d = comparePlans(a, b, S.items);
-  const cell = (g) => g ? `<span class="nm ${g.u ? "u" : "r"}">${esc(g.n)}</span><br><small class="dim">${esc(g.b)}</small>` : '<span class="dim">–</span>';
-  const names = (l) => l.map((i) => tree.byId.get(i)).filter((n) => n && ["n", "k"].includes(n.k)).map((n) => esc(n.n)).join(", ") || "–";
+  const cell = (g) => g ? `<span class="nm ${g.u ? "u" : "r"}">${esc(gt(g.n))}</span><br><small class="dim">${esc(gt(g.b))}</small>` : '<span class="dim">–</span>';
+  const names = (l) => l.map((i) => tree.byId.get(i)).filter((n) => n && ["n", "k"].includes(n.k)).map((n) => esc(gt(n.n))).join(", ") || "–";
   return `<div class="tools"><label>${t("vsWith")} <select id="vs">${others.map((p) => `<option value="${p.id}" ${p === b ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
     <div class="dim">${t("vsCost", esc(b.name))}</div><div class="total">${price(d.cost)}</div>${d.missing ? `<p class="small warn">${t("costMissing", d.missing)}</p>` : ""}
     <div class="scroll"><table><thead><tr><th></th><th>${esc(a.name)}</th><th>${esc(b.name)}</th></tr></thead><tbody>
     <tr><td class="dim">${t("planTotal")}</td><td class="price">${price(d.totalA)}</td><td class="price">${price(d.totalB)}</td></tr>
-    ${d.gear.map((r) => `<tr><td class="dim small">${r.slot}</td><td>${cell(r.a)}</td><td>${cell(r.b)}</td></tr>`).join("")}
-    <tr><td class="dim small">${t("vsGems")}</td><td class="small">${d.gemsA.map(esc).join(", ") || "–"}</td><td class="small">${d.gemsB.map(esc).join(", ") || "–"}</td></tr>
+    ${d.gear.map((r) => `<tr><td class="dim small">${slotName(r.slot)}</td><td>${cell(r.a)}</td><td>${cell(r.b)}</td></tr>`).join("")}
+    <tr><td class="dim small">${t("vsGems")}</td><td class="small">${d.gemsA.map((n) => esc(gt(n))).join(", ") || "–"}</td><td class="small">${d.gemsB.map((n) => esc(gt(n))).join(", ") || "–"}</td></tr>
     <tr><td class="dim small">${t("vsNodes")}</td><td class="small">${names(d.nodesA)}</td><td class="small">${names(d.nodesB)}</td></tr></tbody></table></div><p class="dim small">${t("vsNote")}</p>`;
 }
 
 // ---------- เหตุการณ์ ----------
-function addSkill() { const v = $("#skill", root).value.trim(), s = P.skills.find((x) => x.n.toLowerCase() === v.toLowerCase()); if (!s) { toast(t("planUnknown", v || "–")); return; } cur().skills.push({ n: s.n, sup: [] }); redraw(); }
-function addSup(i, v) { const s = P.supports.find((x) => x.toLowerCase() === v.trim().toLowerCase()), k = cur().skills[i]; if (!s) { toast(t("planUnknown", v)); return; } if (!k.sup.includes(s) && k.sup.length < 5) k.sup.push(s); redraw(); }
+function addSkill() { const v = $("#skill", root).value.trim(), s = P.skills.find((x) => isName(x.n, v)); if (!s) { toast(t("planUnknown", v || "–")); return; } cur().skills.push({ n: s.n, sup: [] }); redraw(); }
+function addSup(i, v) { const s = P.supports.find((x) => isName(x, v)), k = cur().skills[i]; if (!s) { toast(t("planUnknown", v)); return; } if (!k.sup.includes(s) && k.sup.length < 5) k.sup.push(s); redraw(); }
 function onClick(e) {
   const el = e.target.closest("button, tr[data-u], tr[data-slot]"); if (!el || e.target.closest("a") || el.type === "submit" && el.form) return;
   const d = el.dataset, p = cur();
@@ -172,12 +178,13 @@ function onClick(e) {
   else if (d.u) { const i = S.byKey.get(d.u); setSlot(edit.slot, { u: true, n: i.n, b: i.b, cor: i.cor, mods: [], price: null }); edit = null; redraw(); }
   else if (d.slot) { edit = edit?.slot === d.slot ? null : { slot: d.slot, u: slotOf(d.slot) ? slotOf(d.slot).u : true }; q = ""; redraw(); }
   else if (d.kind) { edit.u = d.kind === "u"; q = ""; redraw(); }
+  else if (d.delx) { p.extra.splice(+d.delx, 1); redraw(); }
   else if (d.act === "clear") { setSlot(edit.slot, null); edit = null; redraw(); }
   else if (d.act === "jewel") { p.jewels.push({ u: false, n: "Rare Jewel", b: "Jewel", mods: [], price: null }); edit = { slot: `Jewel ${p.jewels.length}`, u: true }; q = ""; redraw(); }
   else if (d.fam) { const g = slotOf(edit.slot), f = pool(g.b).find((x) => x.id === d.fam), o = f.open[0]; g.mods.push({ id: f.id, tier: o.tier, t: o.m.t }); redraw(); }
   else if (d.delmod) { slotOf(edit.slot).mods.splice(+d.delmod, 1); redraw(); }
   else if (d.act === "sim") { const g = slotOf(edit.slot); preset({ base: g.b, ilvl: ILVL, goal: g.mods.map((m) => ({ id: m.id, tier: m.tier })) }); dispatchEvent(new CustomEvent("goto", { detail: "sim" })); }
-  else if (d.act === "rune") { const v = $("#rune", root).value.trim(), i = S.items.find((x) => ["Runes", "SoulCores", "Idols"].includes(x.cat) && x.n.toLowerCase() === v.toLowerCase()); if (!i) { toast(t("planUnknown", v || "–")); return; } const r = p.runes.find((x) => x.n === i.n); if (r) r.qty++; else p.runes.push({ n: i.n, qty: 1 }); redraw(); }
+  else if (d.act === "rune") { const v = $("#rune", root).value.trim(), i = S.items.find((x) => ["Runes", "SoulCores", "Idols"].includes(x.cat) && isName(x.n, v)); if (!i) { toast(t("planUnknown", v || "–")); return; } const r = p.runes.find((x) => x.n === i.n); if (r) r.qty++; else p.runes.push({ n: i.n, qty: 1 }); redraw(); }
   else if (d.act === "skill") addSkill();
   else if (d.delskill) { p.skills.splice(+d.delskill, 1); redraw(); }
   else if (d.delsup) { const [a, b] = d.delsup.split(","); p.skills[a].sup.splice(+b, 1); redraw(); }
@@ -198,6 +205,7 @@ function onChange(e) {
   }
   else if (x.id === "ebase" && x.value) { const g = slotOf(edit.slot); setSlot(edit.slot, { u: false, n: x.value, b: x.value, cor: false, mods: [], price: g && !g.u ? g.price : null }); redraw(); }
   else if (x.id === "eprice") { slotOf(edit.slot).price = x.value === "" || +x.value < 0 ? null : +x.value; redraw(); }
+  else if (d.xprice) { p.extra[+d.xprice].price = x.value === "" || +x.value < 0 ? null : +x.value; redraw(); }
   else if (d.tier) { const m = slotOf(edit.slot).mods[+d.tier], f = pool(slotOf(edit.slot).b).find((y) => y.id === m.id), o = f.open.find((y) => y.tier === +x.value); m.tier = o.tier; m.t = o.m.t; redraw(); }
   else if (d.rune) { const r = p.runes.find((y) => y.n === d.rune), n = Math.round(+x.value) || 0; if (n > 0) r.qty = n; else p.runes = p.runes.filter((y) => y !== r); redraw(); }
   else if (d.sup) addSup(+d.sup, x.value);
@@ -206,5 +214,5 @@ function onChange(e) {
 export function update() {
   if (!P || !cur() || !$("#psum", root)) return;
   sum();
-  if (tab !== "tree" && !edit && !document.activeElement?.closest?.("#pbody input, #pbody select")) body();
+  if (tab !== "tree" && !edit && !document.activeElement?.closest?.("#pbody input, #pbody select, #pbody textarea")) body();
 }

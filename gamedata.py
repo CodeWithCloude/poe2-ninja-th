@@ -47,7 +47,7 @@ def compact(raw_mods, raw_items):
         if v.get("release_state") != "released":
             continue
         name, desc = v.get("name"), clean((v.get("properties") or {}).get("description"))
-        if v.get("domain") == "item" and v["item_class"] not in SKIP_CLASS and "not_for_sale" not in v["tags"] and name:
+        if v.get("domain") == "item" and v["item_class"] not in SKIP_CLASS and "not_for_sale" not in v["tags"] and name and "DNT" not in name:
             bases.setdefault(name, {"n": name, "c": v["item_class"], "t": v["tags"], "l": v.get("drop_level", 0),
                                     "i": [clean(raw_mods[i].get("text")) for i in v.get("implicits", []) if i in raw_mods]})
         # ของที่แก้ mod บนไอเทมได้: ใช้บอกว่ามีของคราฟใหม่หรือกฎเปลี่ยน
@@ -59,7 +59,7 @@ def compact(raw_mods, raw_items):
 class GameData:
     """fmt = เลขรูปแบบไฟล์ย่อ เปลี่ยนโครงสร้างแล้วต้องเพิ่ม"""
 
-    def __init__(self, folder, name="craft", fmt=1, sources=("mods.min.json", "base_items.min.json"), build=compact):
+    def __init__(self, folder, name="craft", fmt=2, sources=("mods.min.json", "base_items.min.json"), build=compact):
         self.file, self.fmt, self.sources, self.build = Path(folder) / f"{name}.json", fmt, sources, build
         self.lock = threading.Lock()
         self.data, self.checked = None, 0

@@ -1,8 +1,9 @@
-"""อ่าน Build จาก Path of Building 2: PoB code หรือลิงก์ pobb.in -> รายการของ (ราคาคิดฝั่งหน้าเว็บจากราคาล่าสุด)"""
+"""อ่าน Build จาก Path of Building 2: PoB code, ลิงก์ pobb.in หรือลิงก์ตัวละคร poe.ninja -> รายการของ (ราคาคิดฝั่งหน้าเว็บจากราคาล่าสุด)"""
 import base64
 import binascii
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zlib
@@ -15,19 +16,40 @@ class PobError(ValueError):
     """code = คีย์ข้อความในหน้าเว็บ (js/i18n.js)"""
 
 
+def raw_url(s):
+    """ลิงก์ที่รองรับ -> ที่อยู่ PoB code; None = ไม่ใช่ลิงก์ที่รู้จัก"""
+    m = re.search(r"pobb\.in/(?:u/[^/\s]+/)?([A-Za-z0-9_-]+)", s)
+    if m:
+        return f"https://pobb.in/{m.group(1)}/raw"
+    # poe.ninja เปิด /poe2/pob/raw/ ไว้ให้โปรแกรมดึง (ที่เดียวกับที่ปุ่ม pob2:// และตัว PoB ใช้)
+    m = re.match(r"(?:https?://)?(?:www\.)?poe\.ninja/poe2/([^?#\s]+)", s)
+    if not m:
+        return None
+    p = [urllib.parse.quote(urllib.parse.unquote(x), safe="") for x in m.group(1).strip("/").split("/")]
+    if len(p) == 5 and p[0] == "profile" and p[3] == "character":
+        path = ["profile", "code", p[1], p[2], p[4]]
+    elif len(p) == 5 and p[0] == "builds" and p[2] == "character":
+        path = ["profile", "code", p[3], p[1], p[4]]
+    elif len(p) == 2 and p[0] == "pob":
+        path = [p[1]]
+    else:
+        raise PobError("errNinjaLink")
+    return "https://poe.ninja/poe2/pob/raw/" + "/".join(path)
+
+
 def fetch_code(text):
     s = str(text or "").strip()
-    m = re.search(r"pobb\.in/(?:u/[^/\s]+/)?([A-Za-z0-9_-]+)", s)
-    if not m:
+    url = raw_url(s)
+    if not url:
         if re.match(r"https?://", s):
             raise PobError("errPobLink")
         return s
-    req = urllib.request.Request(f"https://pobb.in/{m.group(1)}/raw", headers=UA)
+    req = urllib.request.Request(url, headers=UA)
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.read(3_000_000).decode("utf-8")
     except (urllib.error.URLError, TimeoutError) as e:
-        raise PobError("errPobFetch") from e
+        raise PobError("errNinjaChar" if "poe.ninja" in url else "errPobFetch") from e
 
 
 def decode(code):

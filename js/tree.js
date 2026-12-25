@@ -1,5 +1,6 @@
 // วาด Passive Tree บน canvas: ลากเลื่อน ล้อซูม คลิกลง/ถอนแต้ม
 import { $, esc } from "./core.js";
+import { gt, hay } from "./gametext.js";
 import { t } from "./i18n.js";
 import { ascTree, pathTo, points, removeNode } from "./planner.js";
 
@@ -51,7 +52,7 @@ export function treeView(el, { tree, cls, plan, onChange }) {
     for (const n of list) {
       const x = sx(n.x), y = sy(n.y), r = Math.max(1.6, SIZE[n.k] * view.s);
       if (x < -r || y < -r || x > cv.width + r || y > cv.height + r) continue;
-      if (hit && (n.n + " " + n.s.join(" ")).toLowerCase().includes(hit)) { g.fillStyle = COL.hit; g.beginPath(); g.arc(x, y, r + Math.max(4, 14 * view.s), 0, 7); g.fill(); }
+      if (hit && hay(n.n, ...n.s).includes(hit)) { g.fillStyle = COL.hit; g.beginPath(); g.arc(x, y, r + Math.max(4, 14 * view.s), 0, 7); g.fill(); }
       const c = { "": COL.node, n: COL.notable, k: COL.key, j: COL.jewel, r: COL.line }[n.k];
       g.beginPath(); if (n.k === "k") g.rect(x - r, y - r, r * 2, r * 2); else g.arc(x, y, r, 0, 7);
       g.fillStyle = on(n) ? COL.on : path.has(n.i) ? COL.path : COL.bg; g.fill();
@@ -67,7 +68,7 @@ export function treeView(el, { tree, cls, plan, onChange }) {
   function showTip(e) {
     tip.hidden = !hover; if (!hover) return;
     const add = taken.has(hover.i) ? t("treeRemove") : path.size ? t("treeAdd", path.size) : "";
-    tip.innerHTML = `<header>${esc(hover.k === "r" ? cls.n : hover.n)}</header><ul>${hover.s.map((s) => `<li>${esc(s)}</li>`).join("") || (hover.k === "r" || hover.k === "j" ? "" : `<li class="dim">${t("treeNoText")}</li>`)}</ul><small class="dim">${add}</small>`;
+    tip.innerHTML = `<header>${esc(hover.k === "r" ? cls.n : gt(hover.n))}</header><ul>${hover.s.map((s) => `<li>${esc(gt(s))}</li>`).join("") || (hover.k === "r" || hover.k === "j" ? "" : `<li class="dim">${t("treeNoText")}</li>`)}</ul><small class="dim">${add}</small>`;
     const r = cv.parentElement.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     tip.style.left = `${Math.max(0, Math.min(x + 16, r.width - tip.offsetWidth - 4))}px`; tip.style.top = `${y + 18 + tip.offsetHeight > r.height ? Math.max(0, y - tip.offsetHeight - 12) : y + 18}px`;
   }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { T } from "../js/i18n.js";
-import { checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, search, toUnit } from "../js/pricing.js";
+import { checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, search, toUnit, parseCopied } from "../js/pricing.js";
 
 const u = (n, b, v, cor = false, cat = "UniqueJewels") => ({ k: n + b + v, cat, n, b, v, cor, cnt: 50, ch: 10, sp: [0, 10] });
 const items = [u("Grand Spectrum", "Ruby", 32), u("Grand Spectrum", "Emerald", 3), u("From Nothing", "Diamond", 0.5, true), u("From Nothing", "Diamond", 0.2),
@@ -51,4 +51,15 @@ test("ข้อความครบสองภาษา และทุกค�
   for (const k of ["gear", "skill", "tree", "stat", "vs"]) assert.ok(T["plan_" + k]);
   for (const k of ["goalNone", "goalIlvl", "goalSide", "goalClash"]) assert.ok(T[k]);
   for (const m of src.matchAll(/\bt\("(\w+)"[,)]|"(tab[A-Z]\w+|err[A-Z]\w+)"/g)) assert.ok(T[m[1] || m[2]], m[0]);
+});
+
+test("อ่านของที่คัดลอกมา", () => {
+  const rare = "Item Class: Boots\r\nRarity: Rare\r\nDire Goad\r\nMonument Greaves\r\n--------\r\nArmour: 461 (augmented)\r\n--------\r\nItem Level: 82\r\n--------\r\n+48 to Strength (rune)\r\n--------\r\n+90 to maximum Mana\r\n";
+  const uniq = "Rarity: Unique\nIrongrasp\nKnight Armour\n--------\nItem Level: 79\n--------\nIron Grip\n--------\nCorrupted\n";
+  const [a, b] = parseCopied(rare + uniq, []);
+  assert.deepEqual([a.rarity, a.n, a.b, a.cor, a.mods], ["RARE", "Dire Goad", "Monument Greaves", false, ["+48 to Strength", "+90 to maximum Mana"]]);
+  assert.deepEqual([b.rarity, b.n, b.b, b.cor, b.mods], ["UNIQUE", "Irongrasp", "Knight Armour", true, ["Iron Grip"]]);
+  const items = [{ cat: "UniqueArmours", n: "Irongrasp", b: "Knight Armour", v: 1, cor: false }];
+  assert.equal(parseCopied(" irongrasp ", items)[0].b, "Knight Armour");
+  assert.deepEqual([parseCopied("zzz", items), parseCopied("", items), parseCopied("Rarity: Currency\nX", items)], [[], [], []]);
 });

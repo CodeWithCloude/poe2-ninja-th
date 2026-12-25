@@ -2,7 +2,7 @@
 import { priceBuild } from "./pricing.js";
 
 export const SLOTS = [
-  ["Weapon 1", "weapon"], ["Weapon 2", "off"], ["Helmet", "Helmet"], ["Body Armour", "Body Armour"], ["Gloves", "Gloves"], ["Boots", "Boots"],
+  ["Weapon 1", "weapon"], ["Weapon 2", "off"], ["Weapon 1 Swap", "weapon"], ["Weapon 2 Swap", "off"], ["Helmet", "Helmet"], ["Body Armour", "Body Armour"], ["Gloves", "Gloves"], ["Boots", "Boots"],
   ["Amulet", "Amulet"], ["Ring 1", "Ring"], ["Ring 2", "Ring"], ["Belt", "Belt"], ["Flask 1", "flask"], ["Flask 2", "flask"], ["Charm 1", "charm"], ["Charm 2", "charm"], ["Charm 3", "charm"],
 ];
 const OFF = ["TowerShield", "CrestShield", "Targe", "Buckler", "Focus", "Quiver", "Sceptre"];
@@ -18,7 +18,7 @@ export function uniquesFor(kind, items, bases) {
   return items.filter((i) => ["UniqueWeapons", "UniqueArmours", "UniqueAccessories"].includes(i.cat) && ok.has(i.b));
 }
 
-export const newPlan = (cls) => ({ id: "", name: "", cls: cls.n, asc: cls.asc[0].i, level: 90, gear: {}, jewels: [], runes: [], skills: [], nodes: [] });
+export const newPlan = (cls) => ({ id: "", name: "", cls: cls.n, asc: cls.asc[0].i, level: 90, gear: {}, jewels: [], extra: [], runes: [], skills: [], nodes: [] });
 
 export function fromPob(b, data) {
   const cls = data.classes.find((c) => c.n === b.cls) || data.classes.find((c) => c.asc.some((a) => a.n === b.asc)) || data.classes[0];
@@ -30,7 +30,7 @@ export function fromPob(b, data) {
     for (const r of it.runes) runes[r] = (runes[r] || 0) + 1;
     if (it.rarity === "NORMAL") continue;
     const g = { u: it.rarity === "UNIQUE" || it.rarity === "RELIC", n: it.n, b: it.b, cor: it.cor, mods: it.mods.map((t) => ({ t })), price: null };
-    if (SLOTS.some(([s]) => s === it.slot)) p.gear[it.slot] = g; else if (it.slot === "Jewel") p.jewels.push(g);
+    if (SLOTS.some(([s]) => s === it.slot)) p.gear[it.slot] = g; else if (it.slot.includes("Jewel")) p.jewels.push(g); else if (it.slot === "extraSlot") p.extra.push(g);
   }
   p.runes = Object.entries(runes).map(([n, qty]) => ({ n, qty }));
   p.skills = b.skills.map((s) => ({ n: s.n, sup: [...s.sup] }));
@@ -39,7 +39,7 @@ export function fromPob(b, data) {
   return p;
 }
 
-export const gearList = (p) => [...SLOTS.map(([s]) => [s, p.gear[s]]).filter((x) => x[1]), ...p.jewels.map((g, i) => [`Jewel ${i + 1}`, g])];
+export const gearList = (p) => [...SLOTS.map(([s]) => [s, p.gear[s]]).filter((x) => x[1]), ...p.jewels.map((g, i) => [`Jewel ${i + 1}`, g]), ...(p.extra || []).map((g, i) => [`Extra ${i + 1}`, g])];
 
 export function pricePlan(p, items) {
   const manual = {}, list = gearList(p).map(([slot, g]) => {
@@ -87,7 +87,8 @@ export function keyStats(lines, base = [0, 0, 0]) {
 }
 export function planLines(p, tree, items, find) {
   const lines = p.nodes.flatMap((i) => tree.byId.get(i)?.s || []);
-  for (const [, g] of gearList(p)) {
+  for (const [s, g] of gearList(p)) {
+    if (s.endsWith("Swap") || s.startsWith("Extra")) continue;       // อาวุธชุดสอง และของที่ Squire ใส่ ไม่ได้ให้ Stat ตัวละคร
     const own = g.mods?.length ? g.mods.map((m) => m.t) : g.u ? find(items, g)?.hit.mods || [] : [];
     lines.push(...own.flatMap((t) => t.split("\n")));
   }
@@ -139,8 +140,10 @@ const same = (a, b) => !!a && !!b && a.n === b.n && a.b === b.b && (a.u || JSON.
 export function comparePlans(a, b, items) {
   const pa = pricePlan(a, items), pb = pricePlan(b, items);
   const gear = SLOTS.map(([s]) => ({ slot: s, a: a.gear[s], b: b.gear[s] })).filter((r) => (r.a || r.b) && !same(r.a, r.b));
-  const jl = [...b.jewels]; const ja = a.jewels.filter((x) => { const k = jl.findIndex((y) => same(x, y)); if (k >= 0) jl.splice(k, 1); return k < 0; });
-  for (let i = 0; i < Math.max(ja.length, jl.length); i++) gear.push({ slot: "Jewel", a: ja[i], b: jl[i] });
+  for (const [slot, k] of [["Jewel", "jewels"], ["Extra", "extra"]]) {
+    const r = [...(b[k] || [])], l = (a[k] || []).filter((x) => { const i = r.findIndex((y) => same(x, y)); if (i >= 0) r.splice(i, 1); return i < 0; });
+    for (let i = 0; i < Math.max(l.length, r.length); i++) gear.push({ slot, a: l[i], b: r[i] });
+  }
   // ของที่ B ต้องซื้อเพิ่ม: ใช้ของที่ A มีอยู่แล้วก่อน
   const have = {}; for (const r of pa.rows) have[`${r.n}|${r.b}`] = (have[`${r.n}|${r.b}`] || 0) + r.qty;
   let cost = 0, missing = 0;

@@ -1,5 +1,6 @@
 // แท็บจำลองคราฟ: กดใช้ Orb เอง หรือให้จำลองหาวิธีที่ถูกสุด (กฎอยู่ใน craft.js)
 import { $, S, api, esc, num, price, store } from "./core.js";
+import { gt, hay } from "./gametext.js";
 import { t } from "./i18n.js";
 import { OMENS, ORBS, apply, canUse, count, essencesFor, goalError, makePool, methodsFor, modText, newItem, omenFor, simulate, unknownItems } from "./craft.js";
 import { BASELINE } from "./craftbase.js";
@@ -8,12 +9,12 @@ import { ESSENCES } from "./essences.js";
 const st = { cls: "Ring", base: "Sapphire Ring", ilvl: 82, mode: "play", goal: [], baseCost: 0, ...store.get("sim", {}) };
 const CATS = ["Currency", "Ritual", "Essences"];                       // หมวดที่ใช้หาราคา Orb / Omen
 const NEWCATS = ["Currency", "Ritual", "Essences"];        // หมวดที่เฝ้าดูของคราฟใหม่
-const CLASS = { Warstaff: "Quarterstaff", TowerShield: "Tower Shield", CrestShield: "Crest Shield" };
+const CLASS_EN = { Warstaff: "Quarterstaff", TowerShield: "Tower Shield", CrestShield: "Crest Shield" };
 let root, D = null, pool = [], essences = [], essPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, q = "", prices = new Map(), icons = new Map();
 
 const save = () => store.set("sim", st);
 const priceOf = (n) => prices.get(n) ?? null;
-const line = (s) => s.split("\n").join(", ");
+const line = (s) => gt(s).split("\n").join(", ");
 const fresh = () => { item = newItem(); used = {}; spent = 0; undo = []; };
 function loadPrices() {
   const l = S.items.filter((i) => CATS.includes(i.cat));
@@ -44,7 +45,7 @@ export async function render(el) {
   if (pending) { st.ilvl = pending.ilvl; st.goal = []; setBase(pending.base); st.goal = pending.goal.filter((g) => pool.some((f) => f.id === g.id)); st.mode = "plan"; pending = null; save(); }
   const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n), Object.keys(ESSENCES));
   const traded = new Set(S.items.map((i) => i.n));
-  const list = (l) => esc(l.join(", "));
+  const list = (l) => esc(l.map(gt).join(", "));
   el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
     <div class="tools" id="setup"></div><div class="modes" role="group"><button data-mode="play">${t("simPlay")}</button><button data-mode="plan">${t("simPlan")}</button></div><div id="sim"></div>
     <p class="dim small">${t("simOdds")}</p><p class="dim small">${t("simData", esc(D.stamp.patch), new Date(D.stamp.date * 1000).toLocaleDateString(document.documentElement.lang === "th" ? "th-TH" : "en-GB"))}</p>
@@ -60,8 +61,8 @@ export async function render(el) {
 function setup() {
   const cls = [...new Set(D.bases.map((b) => b.c))];
   const el = $("#setup", root);
-  el.innerHTML = `<select id="cls" aria-label="${t("simClass")}">${cls.map((c) => `<option value="${c}" ${c === st.cls ? "selected" : ""}>${CLASS[c] || c}</option>`).join("")}</select>
-    <select id="base" aria-label="${t("simBase")}">${D.bases.filter((b) => b.c === st.cls).map((b) => `<option ${b.n === st.base ? "selected" : ""}>${esc(b.n)}</option>`).join("")}</select>
+  el.innerHTML = `<select id="cls" aria-label="${t("simClass")}">${cls.map((c) => `<option value="${c}" ${c === st.cls ? "selected" : ""}>${esc(gt(c) === c ? CLASS_EN[c] || c : gt(c))}</option>`).join("")}</select>
+    <select id="base" aria-label="${t("simBase")}">${D.bases.filter((b) => b.c === st.cls).map((b) => `<option value="${esc(b.n)}" ${b.n === st.base ? "selected" : ""}>${esc(gt(b.n))}</option>`).join("")}</select>
     <label>${t("simIlvl")} <input type="number" id="ilvl" min="1" max="100" value="${st.ilvl}" style="width:76px"></label>`;
   el.onchange = (e) => {
     if (e.target.id === "cls") setBase(D.bases.filter((b) => b.c === e.target.value).at(-1).n);
@@ -80,27 +81,27 @@ function body() {
 function itemTip() {
   const b = D.bases.find((x) => x.n === st.base), R = { n: "c", m: "m", r: "r" }[item.rarity];
   const mods = item.mods.toSorted((a, c) => a.fam.g.localeCompare(c.fam.g));
-  return `<div class="tip ${R}"><header>${esc(b.n)}</header>${b.i.length ? `<ul class="impl">${b.i.map((x) => `<li>${esc(line(x))}</li>`).join("")}</ul>` : ""}
+  return `<div class="tip ${R}"><header>${esc(gt(b.n))}</header>${b.i.length ? `<ul class="impl">${b.i.map((x) => `<li>${esc(line(x))}</li>`).join("")}</ul>` : ""}
     <ul class="made">${mods.map((m) => `<li><span class="dim small">${m.fam.g === "p" ? "Prefix" : "Suffix"} T${m.tier}</span> ${esc(line(modText(m)))}${m.locked ? ` <b class="warn small">${t("simLocked")}</b>` : ""}</li>`).join("") || `<li class="dim">${t("simEmpty")}</li>`}</ul>
     <small class="dim">Prefix ${count(item, "p")} · Suffix ${count(item, "s")}</small></div>`;
 }
 function play() {
   const btn = (o) => {
     const ok = canUse(o.op, item, pool, omenFor(o.op, [...omens])), p = priceOf(o.name);
-    return `<button class="orbtn" data-orb="${esc(o.name)}" ${ok ? "" : "disabled"} title="${esc(D.items[o.name] || o.name)}">${icons.get(o.name) ? `<img src="${esc(icons.get(o.name))}" alt="">` : ""}<span>${esc(o.name)}<small>${p == null ? t("simNoPrice") : price(p)}</small></span></button>`;
+    return `<button class="orbtn" data-orb="${esc(o.name)}" ${ok ? "" : "disabled"} title="${esc(gt(D.items[o.name] || o.name))}">${icons.get(o.name) ? `<img src="${esc(icons.get(o.name))}" alt="">` : ""}<span>${esc(gt(o.name))}<small>${p == null ? t("simNoPrice") : price(p)}</small></span></button>`;
   };
   const ess = essences.find((e) => e.name === essPick) || essences[0], eo = ess && omenFor(ess.op, [...omens]);
   return `<div class="two sim"><div>${itemTip()}
       <p><button data-act="undo" ${undo.length ? "" : "disabled"}>${t("simUndo")}</button> <button data-act="reset">${t("simReset")}</button></p>
       <div class="dim">${t("simSpent")}</div><div class="total">${price(spent)}</div>
-      <p class="small dim">${Object.entries(used).map(([n, c]) => `${esc(n)} ×${c}`).join(", ")}</p>
-      ${Object.keys(used).some((n) => priceOf(n) == null) ? `<p class="small warn">${t("simUnpriced", esc(Object.keys(used).filter((n) => priceOf(n) == null).join(", ")))}</p>` : ""}</div>
+      <p class="small dim">${Object.entries(used).map(([n, c]) => `${esc(gt(n))} ×${c}`).join(", ")}</p>
+      ${Object.keys(used).some((n) => priceOf(n) == null) ? `<p class="small warn">${t("simUnpriced", esc(Object.keys(used).filter((n) => priceOf(n) == null).map(gt).join(", ")))}</p>` : ""}</div>
     <div><div class="orbs">${ORBS.map(btn).join("")}</div>
-      ${ess ? `<h3>Essence</h3><div class="tools"><select id="ess" aria-label="Essence">${essences.map((e) => `<option ${e === ess ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
+      ${ess ? `<h3>Essence</h3><div class="tools"><select id="ess" aria-label="Essence">${essences.map((e) => `<option value="${esc(e.name)}" ${e === ess ? "selected" : ""}>${esc(gt(e.name))}</option>`).join("")}</select>
         <button data-ess="${esc(ess.name)}" ${canUse(ess.op, item, pool, eo, ess.mods) ? "" : "disabled"}>${t("simUse")} ${priceOf(ess.name) == null ? `<small>${t("simNoPrice")}</small>` : price(priceOf(ess.name))}</button></div>
         <p class="small m">${ess.mods.map((m) => esc(line(m.m.t))).join(" / ")} <span class="dim">${t(ess.op === "essence" ? "simEssMagic" : "simEssRare")}</span></p>` : ""}
       <h3>Omen</h3><p class="dim small">${t("simOmenNote")}</p>
-      <div class="omens">${OMENS.map((o) => `<label title="${esc(D.items[o.name] || "")}"><input type="checkbox" data-omen="${esc(o.name)}" ${omens.has(o.name) ? "checked" : ""}> ${esc(o.name.replace("Omen of ", ""))} <small class="dim">${priceOf(o.name) == null ? t("simNoPrice") : price(priceOf(o.name))}</small></label>`).join("")}</div></div></div>`;
+      <div class="omens">${OMENS.map((o) => `<label title="${esc(gt(D.items[o.name] || ""))}"><input type="checkbox" data-omen="${esc(o.name)}" ${omens.has(o.name) ? "checked" : ""}> ${esc(gt(o.name).replace(/^(Omen of |ลางบอกเหตุ)/, ""))} <small class="dim">${priceOf(o.name) == null ? t("simNoPrice") : price(priceOf(o.name))}</small></label>`).join("")}</div></div></div>`;
 }
 function useOrb(name) {
   const o = ORBS.find((x) => x.name === name) || essences.find((x) => x.name === name), om = omenFor(o.op, [...omens]);
@@ -113,7 +114,7 @@ function useOrb(name) {
 
 // ---------- หาวิธีที่ถูกสุด ----------
 const goalMods = () => st.goal.map((g) => ({ g, f: pool.find((f) => f.id === g.id) }));
-const fams = () => ["p", "s"].map((side) => `<div><h3>${side === "p" ? "Prefix" : "Suffix"}</h3>${pool.filter((f) => f.g === side && line(f.open[0].m.t).toLowerCase().includes(q.toLowerCase()))
+const fams = () => ["p", "s"].map((side) => `<div><h3>${side === "p" ? "Prefix" : "Suffix"}</h3>${pool.filter((f) => f.g === side && hay(f.open[0].m.t).includes(q.toLowerCase()))
   .map((f) => `<button class="fam" data-fam="${esc(f.id)}" aria-pressed="${st.goal.some((g) => g.id === f.id)}">${esc(line(f.open[0].m.t))}</button>`).join("") || "–"}</div>`).join("");
 function plan() {
   return `<section><h3>${t("simGoal")}</h3>${st.goal.length ? `<table class="goal"><tbody>${goalMods().map(({ g, f }) => `<tr><td class="dim small">${f.g === "p" ? "Prefix" : "Suffix"}</td>
@@ -126,10 +127,10 @@ function results() {
   if (!res) return "";
   if (res.err) return `<p class="err">${t(res.err)}</p>`;
   const ok = res.rows.filter((r) => r.enough && !r.missing.length).sort((a, b) => a.avg - b.avg), hard = res.rows.filter((r) => !ok.includes(r));
-  const name = (r) => { const m = r.m; return `${m.ess ? `${esc(m.ess)}: ` : ""}${t("m_" + m.kind)}${m.lv == null || (m.ess && st.goal.length < 2) ? "" : ` · ${["Orb", "Greater", "Perfect"][m.lv]}`}`; };
-  return `${res.busy ? `<p class="dim">${t("simBusy")}</p>` : ""}${ok.length ? `<div class="scroll"><table><thead><tr><th>${t("simMethod")}</th><th class="num">${t("simAvg")}</th><th class="num opt">${t("simMedian")}</th><th class="num opt">${t("simP90")}</th><th class="num">${t("simBases")}</th></tr></thead><tbody>${ok.map((r, i) => `<tr><td><b>${name(r)}</b>${i || res.busy ? "" : ` <span class="up small">${t("simBest")}</span>`}<br><small class="dim">${r.used.map((u) => `${esc(u.name)} ×${num(u.n)}`).join(", ")}</small></td>
+  const name = (r) => { const m = r.m; return `${m.ess ? `${esc(gt(m.ess))}: ` : ""}${t("m_" + m.kind)}${m.lv == null || (m.ess && st.goal.length < 2) ? "" : ` · ${t("simLv" + m.lv)}`}`; };
+  return `${res.busy ? `<p class="dim">${t("simBusy")}</p>` : ""}${ok.length ? `<div class="scroll"><table><thead><tr><th>${t("simMethod")}</th><th class="num">${t("simAvg")}</th><th class="num opt">${t("simMedian")}</th><th class="num opt">${t("simP90")}</th><th class="num">${t("simBases")}</th></tr></thead><tbody>${ok.map((r, i) => `<tr><td><b>${name(r)}</b>${i || res.busy ? "" : ` <span class="up small">${t("simBest")}</span>`}<br><small class="dim">${r.used.map((u) => `${esc(gt(u.name))} ×${num(u.n)}`).join(", ")}</small></td>
       <td class="num price">${price(r.avg)}</td><td class="num opt">${price(r.median)}</td><td class="num opt">${price(r.p90)}</td><td class="num">${num(r.bases)}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    ${hard.length && !res.busy ? `<p class="dim small">${hard.map((r) => `${name(r)}: ${r.missing.length ? t("simMissing", esc(r.missing.join(", "))) : t("simHard", r.wins)}`).join("<br>")}</p>` : ""}`;
+    ${hard.length && !res.busy ? `<p class="dim small">${hard.map((r) => `${name(r)}: ${r.missing.length ? t("simMissing", esc(r.missing.map(gt).join(", "))) : t("simHard", r.wins)}`).join("<br>")}</p>` : ""}`;
 }
 async function run() {
   const mine = ++job, err = goalError(st.goal, pool);
