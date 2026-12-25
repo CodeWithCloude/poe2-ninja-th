@@ -10,6 +10,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import gamedata  # noqa: E402
+import history  # noqa: E402
 import ninja  # noqa: E402
 import pob  # noqa: E402
 
@@ -55,7 +56,7 @@ class Game(unittest.TestCase):
         stat = {"domain": "item", "generation_type": "prefix", "groups": ["A"], "type": "A", "required_level": 1, "text": "+(1-2) [Life|Life]",
                 "spawn_weights": [{"tag": "ring", "weight": 1}]}
         base = {"release_state": "released", "domain": "item", "item_class": "Ring", "tags": ["ring"], "name": "R", "implicits": []}
-        files = {"mods.min.json": {"a": stat}, "base_items.min.json": {"r": base}}
+        files = {"mods.min.json": {"a": stat}, "base_items.min.json": {"r": base, "o": {"release_state": "released", "item_class": "StackableCurrency", "tags": [], "name": "Orb", "properties": {"description": "adds a modifier"}}}}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(gamedata, "_load", side_effect=files.get) as load, \
                 mock.patch.object(gamedata, "stamp", side_effect=[{"patch": "1", "format": 1}] * 2 + [{"patch": "2", "format": 1}, OSError()]):
             g = gamedata.GameData(d)
@@ -64,6 +65,18 @@ class Game(unittest.TestCase):
                 self.assertEqual(load.call_count, loads)
                 g.checked = 0
             self.assertEqual(g.data["stamp"]["patch"], "2")
+
+
+class Hist(unittest.TestCase):
+    def test_backfill_then_daily_close(self):
+        item = {"k": "a", "v": 110, "ch": 10, "sp": [0, None, 5, 10]}
+        with tempfile.TemporaryDirectory() as d:
+            h = history.History(d)
+            h.record("X", [item], now=100 * 86400)
+            self.assertEqual(h.get("X", ["a", "zz"]), {"a": [[97, 100.0], [99, 105.0], [100, 110.0]]})
+            h.record("X", [{**item, "v": 120}], now=100 * 86400 + 60)
+            h.record("X", [{**item, "v": 130, "sp": [], "ch": None}], now=101 * 86400)
+            self.assertEqual(history.History(d).get("X", ["a"])["a"][-3:], [[99, 105.0], [100, 120.0], [101, 130.0]])
 
 
 if __name__ == "__main__":

@@ -41,7 +41,7 @@ def install():
         try:
             (target / f"{NAME}.exe").unlink(missing_ok=True)    # แอปเปิดอยู่จะลบไม่ได้: หยุดก่อนไฟล์อื่นหาย
         except PermissionError:
-            sys.exit("ปิดแอป POE2 Price Check ก่อน แล้วรันใหม่")
+            sys.exit("ปิดแอป POE2 Price Check ก่อน (คลิกขวาไอคอนข้างนาฬิกา > ปิดโปรแกรม) แล้วรันใหม่")
         shutil.rmtree(target)
     shutil.copytree(ROOT / "dist" / NAME, target)
     q = lambda v: str(v).replace("'", "''")  # noqa: E731

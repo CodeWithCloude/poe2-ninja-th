@@ -13,7 +13,6 @@ from ninja import clean
 BASE = "https://repoe-fork.github.io/poe2/"
 UA = {"User-Agent": "poe2-ninja-th/1.0"}
 CHECK = 6 * 3600        # เช็กเวอร์ชันใหม่ทุก 6 ชั่วโมง
-FORMAT = 1              # เปลี่ยนรูปแบบไฟล์ย่อ -> เพิ่มเลขนี้
 SKIP_CLASS = {"HiddenItem", "FishingRod", "TrapTool"}
 
 
@@ -21,12 +20,12 @@ def _open(path, method="GET"):
     return urllib.request.urlopen(urllib.request.Request(BASE + path, headers=UA, method=method), timeout=60)
 
 
-def stamp():
+def stamp(fmt):
     with _open("version.txt") as r:
         patch = r.read().decode().strip()
     with _open("mods.min.json", "HEAD") as r:
         date = r.headers.get("Last-Modified") or ""
-    return {"patch": patch, "date": parsedate_to_datetime(date).timestamp() if date else 0, "format": FORMAT}
+    return {"patch": patch, "date": parsedate_to_datetime(date).timestamp() if date else 0, "format": fmt}
 
 
 def _load(name):
@@ -58,8 +57,10 @@ def compact(raw_mods, raw_items):
 
 
 class GameData:
-    def __init__(self, folder):
-        self.file = Path(folder) / "craft.json"
+    """fmt = เลขรูปแบบไฟล์ย่อ เปลี่ยนโครงสร้างแล้วต้องเพิ่ม"""
+
+    def __init__(self, folder, name="craft", fmt=1, sources=("mods.min.json", "base_items.min.json"), build=compact):
+        self.file, self.fmt, self.sources, self.build = Path(folder) / f"{name}.json", fmt, sources, build
         self.lock = threading.Lock()
         self.data, self.checked = None, 0
 
@@ -70,16 +71,16 @@ class GameData:
             if self.data is None:
                 try:
                     self.data = json.loads(self.file.read_text(encoding="utf-8"))
-                    if self.data["stamp"]["format"] != FORMAT:
+                    if self.data["stamp"]["format"] != self.fmt:
                         self.data = None
                 except (OSError, ValueError, KeyError):
                     self.data = None
             try:
-                new = stamp()
+                new = stamp(self.fmt)
                 if self.data is None or self.data["stamp"] != new:
-                    with ThreadPoolExecutor(2) as ex:
-                        d = compact(*ex.map(_load, ("mods.min.json", "base_items.min.json")))
-                    if not d["mods"] or not d["bases"]:
+                    with ThreadPoolExecutor(4) as ex:
+                        d = self.build(*ex.map(_load, self.sources))
+                    if not all(d.values()):
                         raise ValueError("ข้อมูลเกมว่างเปล่า รูปแบบอาจเปลี่ยน")
                     self.data = {"stamp": new, **d}
                     self.file.parent.mkdir(parents=True, exist_ok=True)

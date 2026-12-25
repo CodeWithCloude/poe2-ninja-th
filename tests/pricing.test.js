@@ -47,7 +47,8 @@ test("ข้อความครบสองภาษา และทุกค�
   for (const [k, v] of Object.entries(T)) { assert.equal(v.length, 2, k); assert.equal(typeof v[0], typeof v[1], k); }
   const src = readdirSync(new URL("../js/", import.meta.url)).map((f) => readFileSync(new URL("../js/" + f, import.meta.url), "utf8")).join("\n")
     + readFileSync(new URL("../pob.py", import.meta.url), "utf8") + readFileSync(new URL("../server.py", import.meta.url), "utf8");
-  for (const k of ["magic", "alch", "step", "chaos"]) assert.ok(T["m_" + k]);
+  for (const k of ["magic", "alch", "step", "stepo", "chaos", "whit", "essence", "essenceP"]) assert.ok(T["m_" + k]);
+  for (const k of ["gear", "skill", "tree", "stat", "vs"]) assert.ok(T["plan_" + k]);
   for (const k of ["goalNone", "goalIlvl", "goalSide", "goalClash"]) assert.ok(T[k]);
   for (const m of src.matchAll(/\bt\("(\w+)"[,)]|"(tab[A-Z]\w+|err[A-Z]\w+)"/g)) assert.ok(T[m[1] || m[2]], m[0]);
 });

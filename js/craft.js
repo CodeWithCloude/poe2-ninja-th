@@ -12,6 +12,7 @@ export const ORBS = [
 export const OMENS = [
   { name: "Omen of Sinistral Coronation", op: "regal", side: "p" }, { name: "Omen of Dextral Coronation", op: "regal", side: "s" },
   { name: "Omen of Sinistral Exaltation", op: "exalt", side: "p" }, { name: "Omen of Dextral Exaltation", op: "exalt", side: "s" }, { name: "Omen of Greater Exaltation", op: "exalt", twice: true },
+  { name: "Omen of Sinistral Crystallisation", op: "essenceP", side: "p" }, { name: "Omen of Dextral Crystallisation", op: "essenceP", side: "s" },
   { name: "Omen of Sinistral Alchemy", op: "alchemy", side: "p" }, { name: "Omen of Dextral Alchemy", op: "alchemy", side: "s" },
   { name: "Omen of Sinistral Erasure", op: "chaos", side: "p" }, { name: "Omen of Dextral Erasure", op: "chaos", side: "s" }, { name: "Omen of Whittling", op: "chaos", lowest: true },
   { name: "Omen of Sinistral Annulment", op: "annul", side: "p" }, { name: "Omen of Dextral Annulment", op: "annul", side: "s" }, { name: "Omen of Greater Annulment", op: "annul", twice: true },
@@ -68,8 +69,35 @@ function removeMod(item, rng, side, lowest) {
 export const omenFor = (op, names) => OMENS.filter((o) => o.op === op && names.includes(o.name));
 const merge = (omens) => ({ side: omens.find((o) => o.side)?.side ?? null, twice: omens.some((o) => o.twice), lowest: omens.some((o) => o.lowest) });
 
+// ---------- Essence ----------
+const CLASS = { Foci: "Focus", Quarterstaves: "Warstaff", Staves: "Staff", "Crest Shields": "CrestShield", "Tower Shields": "TowerShield", Boots: "Boots", Gloves: "Gloves" };
+const classOf = (s) => CLASS[s] || s.replace(/s$/, "");
+const flat = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+// Essence ที่ใช้กับไอเทมประเภทนี้ได้ พร้อม mod ที่การันตี; table = js/essences.js, desc = คำอธิบายในเกม
+export function essencesFor(cls, pool, table, desc) {
+  const known = new Map();
+  for (const f of pool) f.tiers.forEach((m, i) => known.set(f.g + flat(m.t), { fam: f, m, tier: i + 1 }));
+  return Object.entries(table).flatMap(([name, rows]) => {
+    const d = desc[name] || "", mods = rows.filter((r) => classOf(r.c) === cls).map((r) => known.get(r.g + flat(r.t))
+      || (() => { const m = { t: r.t, l: r.l, g: r.g }; return { fam: { id: `${r.g}:${flat(r.t)}`, g: r.g, x: [flat(r.t)], tiers: [m], open: [{ m, tier: 1 }] }, m, tier: 1 }; })());
+    if (!mods.length || !d.includes("guaranteed")) return [];
+    return [{ name, op: d.startsWith("Removes") ? "essenceP" : "essence", mods }];
+  });
+}
+const clash = (item, m) => item.mods.some((x) => x.fam.x.some((k) => m.fam.x.includes(k)));
+// ฝั่งที่ต้องลบ: ถ้าฝั่งของ mod ใหม่เต็ม ต้องลบฝั่งนั้น
+const mustSide = (item, m) => count(item, m.fam.g) >= 3 ? m.fam.g : null;
+function essOptions(op, item, mods, side) {
+  return (mods || []).filter((m) => {
+    if (clash(item, m)) return false;
+    if (op === "essence") return true;
+    const need = mustSide(item, m);
+    return !(need && side && need !== side) && removable(item, need || side).length > 0;
+  });
+}
+
 // ใช้ได้ไหมกับไอเทมตอนนี้ (true/false)
-export function canUse(op, item, pool, omens = []) {
+export function canUse(op, item, pool, omens = [], mods = null) {
   const { side } = merge(omens), r = item.rarity;
   switch (op) {
     case "transmute": return r === "n";
@@ -79,6 +107,8 @@ export function canUse(op, item, pool, omens = []) {
     case "exalt": return r === "r" && options(pool, item, side).length > 0;
     case "chaos": return r === "r" && removable(item, side).length > 0;
     case "annul": return r !== "n" && removable(item, side).length > 0;
+    case "essence": return r === "m" && essOptions(op, item, mods, null).length > 0;
+    case "essenceP": return r === "r" && essOptions(op, item, mods, side).length > 0;
     case "divine": return item.mods.length > 0;
     case "fracture": return r === "r" && item.mods.length >= 4 && !item.mods.some((m) => m.locked);
     default: return false;
@@ -86,8 +116,8 @@ export function canUse(op, item, pool, omens = []) {
 }
 
 // แก้ item ในตัว คืน false ถ้าใช้ไม่ได้ (ไม่เสียของ)
-export function apply(op, item, pool, { min = 0, omens = [], rng = Math.random } = {}) {
-  if (!canUse(op, item, pool, omens)) return false;
+export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = Math.random } = {}) {
+  if (!canUse(op, item, pool, omens, mods)) return false;
   const { side, twice, lowest } = merge(omens);
   switch (op) {
     case "transmute": item.rarity = "m"; addMod(pool, item, rng, min); break;
@@ -101,6 +131,12 @@ export function apply(op, item, pool, { min = 0, omens = [], rng = Math.random }
     case "exalt": addMod(pool, item, rng, min, side); if (twice) addMod(pool, item, rng, min, side); break;
     case "chaos": removeMod(item, rng, side, lowest); addMod(pool, item, rng, min); break;
     case "annul": removeMod(item, rng, side); if (twice) removeMod(item, rng, side); break;
+    case "essence": case "essenceP": {
+      const m = pick(essOptions(op, item, mods, side), rng);
+      if (op === "essence") item.rarity = "r"; else removeMod(item, rng, mustSide(item, m) || side);
+      item.mods.push({ ...m, roll: rng(), locked: false });
+      break;
+    }
     case "divine": for (const m of item.mods) if (!m.locked) m.roll = rng(); break;
     case "fracture": pick(item.mods, rng).locked = true; break;
   }
@@ -127,10 +163,16 @@ export function goalError(goal, pool) {
   return null;
 }
 
-// แต่ละวิธีเล่น 1 ฐาน; use(ชื่อ Orb) คืน false เมื่อใช้ไม่ได้ · คืน true เมื่อได้ครบเป้า
+// แต่ละวิธีเล่น 1 ฐาน; use(ชื่อ Orb, [Omen]) คืน false เมื่อใช้ไม่ได้ · คืน true เมื่อได้ครบเป้า
 const pre = ["", "Greater ", "Perfect "];
 const small = (goal, pool) => { const s = goal.map((g) => pool.find((f) => f.id === g.id).g); return s.length === 1 || (s.length === 2 && s[0] !== s[1]); };
-function build(use, ok, item, goal, lv) {
+// เป้าที่ยังขาดอยู่ฝั่งเดียวกันหมด -> บังคับฝั่งด้วย Omen ได้
+function exaltOmen(item, goal) {
+  const s = new Set(goal.filter((g) => !has(item, g)).map((g) => g.id[0]));
+  return s.size === 1 ? [s.has("p") ? "Omen of Sinistral Exaltation" : "Omen of Dextral Exaltation"] : [];
+}
+const fill = (use, ok, item, goal, lv, omen) => { while (!ok()) if (!use(pre[lv] + "Exalted Orb", omen ? exaltOmen(item, goal) : [])) return false; return true; };
+function step(use, ok, item, goal, lv, omen) {
   use(pre[lv] + "Orb of Transmutation");
   if (!goal.some((g) => has(item, g))) use(pre[lv] + "Orb of Augmentation");
   if (ok()) return true;
@@ -138,23 +180,54 @@ function build(use, ok, item, goal, lv) {
   use(pre[lv] + "Orb of Augmentation");
   if (ok()) return true;
   use(pre[lv] + "Regal Orb");
-  while (!ok()) if (!use(pre[lv] + "Exalted Orb")) return false;
-  return true;
+  return fill(use, ok, item, goal, lv, omen);
 }
 const magic = (use, ok, lv) => { use(pre[lv] + "Orb of Transmutation"); if (!ok()) use(pre[lv] + "Orb of Augmentation"); return ok(); };
-const chaos = (use, ok, lv) => { use("Orb of Alchemy"); while (!ok()) if (!use(pre[lv] + "Chaos Orb")) return false; return true; };
-export const METHODS = [
-  ...[0, 1, 2].map((lv) => ({ id: "magic" + lv, kind: "magic", lv, fits: small, play: (u, ok) => magic(u, ok, lv) })),
-  { id: "alch", kind: "alch", lv: 0, fits: () => true, play: (u, ok) => { u("Orb of Alchemy"); return ok(); } },
-  ...[0, 1, 2].map((lv) => ({ id: "step" + lv, kind: "step", lv, fits: () => true, play: (u, ok, item, goal) => build(u, ok, item, goal, lv) })),
-  ...[0, 1, 2].map((lv) => ({ id: "chaos" + lv, kind: "chaos", lv, fits: () => true, play: (u, ok) => chaos(u, ok, lv) })),
+const chaos = (use, ok, lv, omens) => { use("Orb of Alchemy"); while (!ok()) if (!use(pre[lv] + "Chaos Orb", omens)) return false; return true; };
+// Essence ธรรมดา: ทำของฟ้าให้ติดเป้าอื่นก่อน แล้วใช้ Essence การันตีเป้าของมัน
+function essence(use, ok, item, goal, lv, ess, mine) {
+  const rest = goal.filter((g) => g.id !== mine.id), hit = () => rest.some((g) => has(item, g));
+  use(pre[lv] + "Orb of Transmutation");
+  if (ok()) return true;
+  if (rest.length && !hit()) use(pre[lv] + "Orb of Augmentation");
+  if (rest.length && !hit()) return false;
+  return use(ess) && fill(use, ok, item, goal, lv, true);
+}
+// Essence แบบแทนที่ mod: ทำเป้าอื่นให้ครบก่อน แล้วค่อยลุ้นว่าจะไม่ลบของดี
+function perfect(use, ok, item, goal, lv, ess, mine) {
+  const rest = goal.filter((g) => g.id !== mine.id);
+  if (rest.length) { if (!step(use, () => done(item, rest), item, rest, lv, true)) return false; if (item.rarity === "m") use(pre[lv] + "Regal Orb"); }
+  else use("Orb of Alchemy");
+  return use(ess) && ok();
+}
+const three3 = [0, 1, 2];
+const METHODS = [
+  ...three3.map((lv) => ({ id: "magic" + lv, kind: "magic", lv, fits: small, play: (u, ok) => magic(u, ok, lv) })),
+  { id: "alch", kind: "alch", play: (u, ok) => { u("Orb of Alchemy"); return ok(); } },
+  ...three3.map((lv) => ({ id: "step" + lv, kind: "step", lv, play: (u, ok, i, g) => step(u, ok, i, g, lv, false) })),
+  ...three3.map((lv) => ({ id: "stepo" + lv, kind: "stepo", lv, fits: (g) => g.length > 1, play: (u, ok, i, g) => step(u, ok, i, g, lv, true) })),
+  ...three3.map((lv) => ({ id: "chaos" + lv, kind: "chaos", lv, play: (u, ok) => chaos(u, ok, lv, []) })),
+  ...three3.map((lv) => ({ id: "whit" + lv, kind: "whit", lv, play: (u, ok) => chaos(u, ok, lv, ["Omen of Whittling"]) })),
 ];
+export function methodsFor(goal, pool, essences = [], priceOf = () => 0) {
+  const out = METHODS.filter((m) => !m.fits || m.fits(goal, pool));
+  for (const g of goal) for (const op of ["essence", "essenceP"]) {
+    // Essence ที่การันตีเป้านี้ได้แน่ (ทุก mod ที่มันให้ต้องผ่านเป้า) เอา 2 อันที่ถูกสุด
+    const list = essences.filter((e) => e.op === op && e.mods.every((m) => m.fam.id === g.id && m.tier <= g.tier))
+      .sort((a, b) => (priceOf(a.name) ?? Infinity) - (priceOf(b.name) ?? Infinity)).slice(0, 2);
+    for (const e of list) for (const lv of goal.length > 1 ? [0, 1] : [0]) {
+      out.push({ id: `${op}${lv}${e.name}`, kind: op, lv, ess: e.name, play: (u, ok, i, gl) => (op === "essence" ? essence : perfect)(u, ok, i, gl, lv, e.name, g) });
+    }
+  }
+  return out;
+}
 
 class Stop extends Error {}
 // เล่นซ้ำจนได้ของครบ runs ชิ้น หรือหมดเวลา ms
 // ต้นทุนเฉลี่ย = จ่ายทั้งหมด / ชิ้นที่สำเร็จ จึงไม่เอนเอียงแม้หมดเวลากลางรอบ
-export function simulate(method, pool, goal, priceOf, { runs = 1000, ms = 400, baseCost = 0, rng = Math.random, now = () => performance.now() } = {}) {
+export function simulate(method, pool, goal, priceOf, { runs = 1000, ms = 400, baseCost = 0, essences = [], rng = Math.random, now = () => performance.now() } = {}) {
   const used = {}, costs = [], end = now() + ms, missing = new Set();
+  const ess = new Map(essences.map((e) => [e.name, e]));
   let total = 0, bases = 0, mine = 0, n = 0;
   const pay = (v) => { total += v; mine += v; };
   try {
@@ -162,13 +235,15 @@ export function simulate(method, pool, goal, priceOf, { runs = 1000, ms = 400, b
       const item = newItem();
       bases++; pay(baseCost);
       const ok = () => done(item, goal);
-      const use = (name) => {
+      const use = (name, omens = []) => {
         if ((++n & 255) === 0 && now() > end) throw new Stop();
-        const o = orb(name);
-        if (!apply(o.op, item, pool, { min: o.min, rng })) return false;
-        used[name] = (used[name] || 0) + 1;
-        const p = priceOf(name);
-        if (p == null) missing.add(name); else pay(p);
+        const o = orb(name) || ess.get(name);
+        if (!apply(o.op, item, pool, { min: o.min || 0, mods: o.mods, omens: omens.map((x) => OMENS.find((y) => y.name === x)), rng })) return false;
+        for (const x of [name, ...omens]) {
+          used[x] = (used[x] || 0) + 1;
+          const p = priceOf(x);
+          if (p == null) missing.add(x); else pay(p);
+        }
         return true;
       };
       if (method.play(use, ok, item, goal)) { costs.push(mine); mine = 0; }
@@ -183,8 +258,8 @@ export function simulate(method, pool, goal, priceOf, { runs = 1000, ms = 400, b
 
 // ---------- ของคราฟที่ตัวจำลองยังไม่รู้จัก ----------
 // base = คำอธิบายตอนที่เขียนกฎไว้ (js/craftbase.js)
-export function unknownItems(items, base, priced = []) {
-  const known = new Set([...ORBS, ...OMENS].map((o) => o.name));
+export function unknownItems(items, base, priced = [], essences = []) {
+  const known = new Set([...[...ORBS, ...OMENS].map((o) => o.name), ...essences]);
   return {
     fresh: [...new Set([...Object.keys(items), ...priced])].filter((n) => !(n in base)).sort(),
     changed: Object.keys(items).filter((n) => known.has(n) && n in base && items[n] !== base[n]),

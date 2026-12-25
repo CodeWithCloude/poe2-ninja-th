@@ -65,7 +65,8 @@ def norm_stash(cat, d):
 
 
 class Ninja:
-    def __init__(self, cache_dir):
+    def __init__(self, cache_dir, on_update=None):
+        self.on_update = on_update  # เรียกด้วย (ลีก, ราคาที่เพิ่งดึงได้)
         self.dir = Path(cache_dir)
         self.lock = threading.Lock()
         self.fetch_lock = threading.Lock()
@@ -137,6 +138,11 @@ class Ninja:
                 self.data[league] = state
             if ok:
                 self._save(league, state)
+                if self.on_update:
+                    try:
+                        self.on_update(league, [i for c in cats if times[c] == now for i in cats[c]])
+                    except Exception as e:  # noqa: BLE001 - ประวัติเสียต้องไม่ทำให้ราคาหาย
+                        print("history failed:", ascii(e))
             return state
 
     def prices(self, league):
@@ -154,7 +160,7 @@ class Ninja:
                 try:
                     self.refresh(league)
                 except Exception as e:  # noqa: BLE001
-                    print("อัปเดตไม่สำเร็จ:", e)
+                    print("refresh failed:", ascii(e))
 
     # ---------- แคชลงดิสก์: เปิดโปรแกรมมาเห็นราคาทันที ----------
     def _file(self, league):

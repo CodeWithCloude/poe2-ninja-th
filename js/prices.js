@@ -1,5 +1,6 @@
 // แท็บราคา: ค้นหา กรอง เรียง กดแถวดูราคาย้อนหลังและ mod
-import { $, S, change, esc, link, nameCell, num, price, spark, tradeUrl } from "./core.js";
+import { $, S, api, change, esc, link, nameCell, num, price, spark, tradeUrl } from "./core.js";
+import { chart } from "./chart.js";
 import { t } from "./i18n.js";
 import { history, search } from "./pricing.js";
 import { isWatched, toggleWatch } from "./watch.js";
@@ -46,9 +47,14 @@ const detail = (i) => {
   const h = history(i), u = i.cat.startsWith("Unique");
   return `<tr class="more"><td colspan="6"><div class="tip ${u ? "" : "c"}"><header>${esc(i.n)}${i.b ? `<br>${esc(i.b)}` : ""}</header>
     ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
-    ${h.length ? `<table><caption>${t("perDay")}</caption>${h.map((v, k) => `<tr><td class="dim">${t("day", h.length - 1 - k)}</td><td class="num">${price(v)}</td></tr>`).reverse().join("")}</table>` : ""}
+    <div class="hist"></div>${h.length ? `<table><caption>${t("perDay")}</caption>${h.map((v, k) => `<tr><td class="dim">${t("day", h.length - 1 - k)}</td><td class="num">${price(v)}</td></tr>`).reverse().join("")}</table>` : ""}
     ${i.cnt != null ? link(tradeUrl(i), t("trade")) : ""}</div></td></tr>`;
 };
+
+async function loadHistory() {
+  const box = $(".hist", root), k = f.open; if (!box) return;
+  try { const d = await api("history", { league: S.league, keys: [k] }); if (box.isConnected && d[k]) box.innerHTML = chart(d[k]); } catch { /* ยังมีตาราง 7 วัน */ }
+}
 
 export function update() {
   const val = (i) => f.sort === "n" ? i.n : f.sort === "s" ? i.cnt ?? i.vol : i[f.sort] ?? -Infinity;
@@ -61,4 +67,5 @@ export function update() {
       <td>${nameCell(i)}</td><td class="num price">${price(i.v)}</td><td class="num">${change(i.ch)}</td><td class="opt">${spark(i)}</td>
       <td class="num opt dim small">${i.cnt != null ? t("listed", num(i.cnt)) : t("volume", num(i.vol))}</td></tr>${f.open === i.k ? detail(i) : ""}`).join("")}</tbody></table></div>
     ${all.length > f.show ? `<p><button id="more">${t("more")}</button></p>` : ""}`);
+  if (f.open) loadHistory();
 }

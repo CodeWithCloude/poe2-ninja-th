@@ -120,3 +120,20 @@ h1, .nm, .total, .tip header, .tip ul, input.title { font-variant-numeric: linin
 .fam[aria-pressed=true] { background: var(--lift); box-shadow: inset 2px 0 var(--ink); }
 #sim select { max-width: 100%; } .goal { table-layout: fixed; } .goal td:first-child { width: 64px; } .goal td:last-child { width: 62px; padding: 4px 0; } .goal select { width: 100%; } #sim .tools { margin: 14px 0; } #fams { margin-top: 12px; } details p { max-width: none; }
 @media (max-width: 760px) { .sim, .omens { grid-template-columns: 1fr; } .orbs { grid-template-columns: 1fr 1fr; } }
+/* กราฟ + วางแผน Build */
+.chart { margin: 8px auto; max-width: 520px; } .chart figcaption { font-size: 13px; color: var(--ink); text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+.chart svg { width: 100%; display: block; touch-action: pan-y; } .chart path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .chart circle { fill: var(--ink); stroke: var(--sunk); stroke-width: 2; }
+.chart .grid { stroke: var(--line); } .chart .cross { stroke: var(--dim); } .chart text { fill: var(--dim); font-size: 12px; }
+.psum { display: flex; flex-wrap: wrap; gap: 10px 34px; align-items: flex-end; border-block: 1px solid var(--line); padding: 10px 0; margin-top: 10px; }
+.psum dl { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; } .psum dt { font-size: 13px; color: var(--dim); } .psum dd { margin: 0; font-variant-numeric: lining-nums tabular-nums; }
+.gear td:first-child { width: 104px; } .modes { flex-wrap: wrap; } #ptop details { margin: 10px 0; } summary { cursor: pointer; }
+.emods { list-style: none; margin: 8px 0; padding: 0; } .emods li { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; } .emods select { min-width: 0; max-width: 100%; }
+#elist { max-height: 420px; overflow-y: auto; margin-top: 8px; } .more .modes { margin: 8px 0; }
+.gem { display: inline-flex; align-items: center; gap: 4px; margin: 4px 14px 4px 0; } .gem .ghost, .emods .ghost { padding: 0 6px; }
+.skill { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 14px; }
+button.link { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 3px; }
+.stats { columns: 2 320px; column-gap: 34px; } .stats div { break-inside: avoid; padding: 3px 0; border-bottom: 1px solid #303a3c; }
+.treebox { position: relative; } .treebox canvas { width: 100%; height: min(68vh, 640px); display: block; border: 1px solid var(--line); cursor: grab; touch-action: none; }
+.treetip { position: absolute; pointer-events: none; width: max-content; max-width: 340px; margin: 0; } .treetip header { font-size: 17px; } .treetip ul { margin: 8px 12px; }
+[data-side][aria-pressed=true] { background: var(--ink); color: #1a1f20; }
+@media (max-width: 760px) { .psum .total { font-size: 30px; } .gear td:first-child { width: 72px; } }

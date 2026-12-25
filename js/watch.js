@@ -1,5 +1,5 @@
 // แท็บรายการโปรด + แจ้งเตือนเมื่อถึงราคาที่ตั้ง (แยกรายการตามลีก)
-import { S, change, esc, nameCell, orb, prefs, price, priceText, spark, store, toast } from "./core.js";
+import { S, change, esc, nameCell, orb, prefs, savePrefs, price, priceText, spark, store, toast } from "./core.js";
 import { t } from "./i18n.js";
 import { checkAlert, fromUnit, toUnit } from "./pricing.js";
 
@@ -35,6 +35,7 @@ export function runAlerts() {
 export function render(el) {
   root = el; el.className = "page";
   el.onchange = (e) => {
+    if (e.target.id === "tray") { prefs.tray = e.target.checked; savePrefs(); window.pywebview.api.tray(prefs.tray, t("trayOpen"), t("trayQuit"), t("trayNote")); return; }
     const w = list().find((x) => x.k === e.target.dataset.k); if (!w) return;
     if (e.target.tagName === "SELECT") w.dir = e.target.value;
     else w.target = e.target.value === "" || +e.target.value <= 0 ? null : fromUnit(+e.target.value, unit(), S.rates);
@@ -51,9 +52,10 @@ export function render(el) {
 
 export function update(force) {
   const a = document.activeElement;
-  if (!force && a?.matches("#main input") && a.value !== a.defaultValue) return;
+  if (!force && a?.matches("#main input[type=number]") && a.value !== a.defaultValue) return;
   const ws = list(), u = unit();
   root.innerHTML = `<h2>${t("watchTitle")}</h2><p class="dim">${t("watchNote")}</p>
+    ${window.pywebview?.api ? `<p><label><input type="checkbox" id="tray" ${prefs.tray !== false ? "checked" : ""}> ${t("traySet")}</label></p>` : ""}
     ${!window.pywebview && globalThis.Notification?.permission === "default" ? `<p><button id="notify">${t("notifyOn")}</button></p>` : ""}
     ${!ws.length ? `<p>${t("watchEmpty")}</p>` : `<div class="scroll"><table><thead><tr><th>${t("item")}</th><th class="num">${t("price")}</th><th class="num opt">${t("sinceAdd")}</th><th class="opt">${t("trend")}</th><th>${t("alertWhen")}</th><th></th></tr></thead>
     <tbody>${ws.map((w) => {

@@ -5,11 +5,12 @@ import * as classes from "./classes.js";
 import * as convert from "./convert.js";
 import * as cost from "./cost.js";
 import * as movers from "./movers.js";
+import * as plan from "./plan.js";
 import * as prices from "./prices.js";
 import * as sim from "./sim.js";
 import * as watch from "./watch.js";
 
-const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], cost: ["tabCost", cost], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert] };
+const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], cost: ["tabCost", cost], plan: ["tabPlan", plan], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert] };
 const POLL = 20000;
 let info = null, problem = "", job = 0, waiting = "";
 
@@ -85,7 +86,9 @@ async function start() {
 }
 
 setLang(prefs.lang); chrome(); show(); status();
-$("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) { prefs.tab = b.dataset.tab; savePrefs(); chrome(); show(); } };
+const go = (k) => { prefs.tab = k; savePrefs(); chrome(); show(); scrollTo(0, 0); };
+addEventListener("goto", (e) => go(e.detail));
+$("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); };
 $("#league").onchange = (e) => setLeague(e.target.value);
 $("#unit").onchange = (e) => { prefs.unit = e.target.value; savePrefs(); show(); };
 // มีเฉพาะตอนเปิดเป็นแอป Windows (app.py)
@@ -94,7 +97,8 @@ const desktop = () => {
   const set = (on) => { prefs.pin = on; savePrefs(); b.setAttribute("aria-pressed", on); window.pywebview.api.pin(on); };
   b.hidden = false; b.onclick = () => set(!prefs.pin);
   if (prefs.pin) set(true);
+  window.pywebview.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote"));
 };
 if (window.pywebview?.api?.pin) desktop(); else addEventListener("pywebviewready", desktop, { once: true });
-$("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); savePrefs(); chrome(); show(); status(); };
+$("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); };
 start();

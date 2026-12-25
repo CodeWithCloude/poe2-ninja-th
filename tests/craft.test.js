@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { METHODS, OMENS, ORBS, apply, canUse, count, goalError, makePool, modText, newItem, omenFor, orb, simulate, unknownItems } from "../js/craft.js";
+import { OMENS, ORBS, apply, canUse, count, essencesFor, goalError, makePool, methodsFor, modText, newItem, omenFor, orb, simulate, unknownItems } from "../js/craft.js";
 
 const mod = (f, g, l, w = [["ring", 1], ["default", 0]], x = [f]) => ({ f, x, g, l, t: `+(${l}-${l + 4}) ${f}`, w });
 const mods = [];
@@ -58,9 +58,33 @@ test("ต้นทุนเฉลี่ยตรงกับค่าที่�
   const r = simulate(one, pool, [{ id: "pp1", tier: 4 }], () => 2, { runs: 20000, ms: 1e9, baseCost: 1, rng, now: () => 0 });
   assert.equal(pool.length, 14); assert.ok(Math.abs(r.avg - 42) < 1.5, String(r.avg)); assert.ok(Math.abs(r.bases - 14) < 0.5);
 });
+const EDATA = { "Ess Low": [{ c: "Rings", t: "+(40-44) p1", g: "p", l: 40 }], "Ess Odd": [{ c: "Rings", t: "weird thing", g: "s", l: 1 }], "Ess Bow": [{ c: "Bows", t: "x", g: "s", l: 1 }], "Perfect Ess": [{ c: "Rings", t: "+(60-64)  P1", g: "p", l: 60 }] };
+const EDESC = { "Ess Low": "Upgrades a Magic item, adding a guaranteed modifier", "Ess Odd": "Upgrades with a guaranteed modifier", "Ess Bow": "Upgrades guaranteed", "Perfect Ess": "Removes a random modifier and augments with a new guaranteed modifier" };
+const ess = essencesFor("Ring", pool, EDATA, EDESC), E = (n) => ess.find((e) => e.name === n);
+test("Essence การันตี mod ลบถูกฝั่ง และไม่ซ้ำกลุ่ม", () => {
+  assert.deepEqual(ess.map((e) => [e.name, e.op, e.mods[0].tier]), [["Ess Low", "essence", 3], ["Ess Odd", "essence", 1], ["Perfect Ess", "essenceP", 2]]);
+  many(() => {
+    const it = newItem(), use = (e) => apply(e.op, it, pool, { mods: e.mods, rng });
+    assert.ok(!use(E("Ess Low"))); apply("transmute", it, pool, { rng });
+    const dup = it.mods[0].fam.id === "pp1"; assert.equal(use(E("Ess Low")), !dup); if (dup) return;
+    assert.deepEqual([it.rarity, it.mods.length, it.mods.at(-1).fam.id], ["r", 2, "pp1"]);
+    assert.ok(!use(E("Perfect Ess")));
+    it.mods.pop(); while (apply("exalt", it, pool, { rng })); if (it.mods.some((m) => m.fam.id === "pp1")) return;
+    const suf = it.mods.filter((m) => m.fam.g === "s"); assert.ok(use(E("Perfect Ess")));
+    assert.deepEqual([count(it, "p"), count(it, "s"), suf.every((m) => it.mods.includes(m))], [3, 3, true]);
+  });
+});
 test("ทุกวิธีจบได้ ราคาที่ขาดถูกแจ้ง และเป้าที่เป็นไปไม่ได้ถูกปฏิเสธ", () => {
-  const goal = [{ id: "pp1", tier: 3 }, { id: "ss2", tier: 4 }];
-  for (const m of METHODS) { const r = simulate(m, pool, goal, (n) => n === "Orb of Alchemy" ? null : 1, { runs: 50, ms: 3000, rng }); assert.ok(r.wins > 0, m.id); assert.equal(r.missing.length > 0, ["alch", "chaos0", "chaos1", "chaos2"].includes(m.id)); }
+  const goal = [{ id: "pp1", tier: 3 }, { id: "ss2", tier: 4 }], list = methodsFor(goal, pool, ess, () => 1);
+  assert.deepEqual([...new Set(list.map((m) => m.kind))], ["magic", "alch", "step", "stepo", "chaos", "whit", "essence", "essenceP"]);
+  assert.ok(!methodsFor([{ id: "pp1", tier: 1 }], pool, ess).some((m) => m.ess));
+  for (const m of list) {
+    const r = simulate(m, pool, goal, (n) => n === "Orb of Alchemy" ? null : 1, { runs: 50, ms: 3000, rng, essences: ess });
+    assert.ok(r.wins === 50, m.id); assert.equal(r.missing.length > 0, ["alch", "chaos", "whit"].includes(m.kind), m.id);
+    if (m.kind === "stepo" || m.kind === "whit") assert.ok(r.used.some((u) => u.name.startsWith("Omen")), m.id);
+  }
+  const one = simulate(methodsFor([{ id: "pp1", tier: 3 }], pool, ess).find((m) => m.kind === "essence"), pool, [{ id: "pp1", tier: 3 }], () => 1, { runs: 500, ms: 1e4, essences: ess });
+  assert.ok(one.bases < 1.3, `${one.id} ${one.bases} ${JSON.stringify(one.used)}`);
   const e = (...ids) => goalError(ids.map((id) => ({ id, tier: 4 })), pool);
   assert.deepEqual([e(), e("pp1"), e("pp0", "ptwin"), e("pp1", "pp2", "pp3", "pp4"), goalError([{ id: "pp1", tier: 1 }], pool)], ["goalNone", null, "goalClash", "goalSide", "goalIlvl"]);
 });

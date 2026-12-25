@@ -5,7 +5,7 @@
 **เปิดใช้:** ไอคอน "POE2 Price Check" บนเดสก์ท็อป
 **แก้โค้ดแล้วสร้างแอปใหม่:** ปิดแอป แล้วรัน `python build.py` (ต้องมี `pip install pywebview pyinstaller pillow`)
 ถ้า Claude เป็นคน build: รัน `python build.py --no-install` ใน Bash แล้ว `python build.py --install-only` ใน Terminal ของผู้ใช้ (แพ็กเกจกับ AppData ของสองฝั่งแยกกัน)
-**เปิดในเบราว์เซอร์ตอนแก้โค้ด:** `python server.py`
+**เปิดในเบราว์เซอร์ตอนแก้โค้ด:** `python server.py --port=8782`
 
 ## แหล่งข้อมูล
 - ใช้เฉพาะ JSON API ที่ poe.ninja เปิดให้: ราคา, ลีก, สัดส่วนสาย 10 อันดับแรก
@@ -16,17 +16,22 @@
 ## ไฟล์
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `app.py` | หน้าต่างแอป แจ้งเตือน Windows ปักไว้บนสุด |
+| `app.py` | หน้าต่างแอป ไอคอนข้างนาฬิกา แจ้งเตือน Windows ปักไว้บนสุด |
 | `build.py` | สร้าง `.exe` แล้วติดตั้งลง `%LOCALAPPDATA%\Programs\POE2 Price Check` พร้อมทางลัด |
 | `server.py` | เซิร์ฟเวอร์ในเครื่อง พอร์ต 8772 |
 | `ninja.py` | ดึงราคา แคช อัปเดตเบื้องหลัง · หมวดใหม่เพิ่มที่ `EXCHANGE` / `STASH` และชื่อใน `js/i18n.js` |
 | `gamedata.py` | ฐานไอเทม + mod จาก RePoE เช็กเวอร์ชันใหม่ทุก 6 ชั่วโมง |
+| `plandata.py` | ย่อ Passive Tree + คลาส + Gem จาก RePoE สำหรับวางแผน Build |
+| `history.py` | เก็บราคาวันละค่าไว้เอง 200 วัน |
 | `pob.py` | อ่าน PoB code / ลิงก์ pobb.in |
 | `js/pricing.js` | การคำนวณทั้งหมด (จับคู่ราคา รวมราคา Build แจ้งเตือน) |
 | `js/craft.js` | กฎของ Orb / Omen และตัวจำลองต้นทุน (ทุก mod ออกเท่ากัน เพราะเกมไม่เปิดเผยน้ำหนัก) |
+| `js/essences.js` | Essence ให้ mod อะไร สร้างด้วย `python tools/essences.py` หลังแพตช์ใหม่ (poe2db) |
+| `js/planner.js` | คำนวณแผน Build: เส้นทาง Tree รวม Stat เทียบแผน |
+| `js/tree.js` `js/chart.js` | วาด Passive Tree / กราฟราคา |
 | `js/craftbase.js` | รายชื่อของคราฟที่รู้จัก ใช้เตือนเมื่อมีของใหม่หรือกฎเปลี่ยน · รองรับของใหม่: เพิ่มกฎใน `craft.js` แล้วเพิ่มชื่อที่นี่ |
 | `js/main.js`, `js/core.js` | เมนู การอัปเดต ตัวช่วยแสดงผล |
-| `js/prices.js` `movers.js` `cost.js` `sim.js` `classes.js` `watch.js` `convert.js` | หนึ่งไฟล์ต่อหนึ่งแท็บ |
+| `js/prices.js` `movers.js` `cost.js` `plan.js` `sim.js` `classes.js` `watch.js` `convert.js` | หนึ่งไฟล์ต่อหนึ่งแท็บ |
 | `js/i18n.js` | ข้อความไทย / อังกฤษ |
 | `%LOCALAPPDATA%\POE2NinjaTH` | ข้อมูลของแอป: ราคาล่าสุด รายการโปรด Build ที่บันทึก (รันจากโค้ดใช้ `userdata/`) |
 

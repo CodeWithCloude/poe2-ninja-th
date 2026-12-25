@@ -4,6 +4,9 @@
 /api/prices?league=X   ราคาทุกหมวด (&since=<updated> ถ้ายังไม่มีของใหม่ ตอบสั้น ๆ)
 /api/classes           ความนิยมของแต่ละสาย
 /api/craft             ฐาน + mod สำหรับจำลองคราฟ (RePoE)
+/api/plan              Passive Tree + คลาส + Gem สำหรับวางแผน Build (RePoE)
+/api/history (POST)    ประวัติราคา {league, keys}
+/api/show    (POST)    เรียกหน้าต่างแอปที่เปิดอยู่ขึ้นมา
 /api/pob   (POST)      ถอด PoB code / ลิงก์ pobb.in
 """
 import json
@@ -15,19 +18,24 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import plandata
 import pob
 from gamedata import GameData
+from history import History
 from ninja import REFRESH, Ninja
 
 ROOT = Path(__file__).resolve().parent
-PORT = 8772
+PORT = next((int(a[7:]) for a in sys.argv if a.startswith("--port=")), 8772)     # ตอนแก้โค้ดใช้พอร์ตอื่น จะได้ไม่ชนแอปที่เปิดอยู่
 URL = f"http://localhost:{PORT}/"
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 # ตัว .exe เก็บข้อมูลไว้นอกโฟลเดอร์โปรแกรม build ใหม่แล้วไม่หาย
 USER = Path(os.environ["LOCALAPPDATA"]) / "POE2NinjaTH" if getattr(sys, "frozen", False) else ROOT / "userdata"
-ninja = Ninja(USER / "cache")
+history = History(USER / "history")
+ninja = Ninja(USER / "cache", history.record)
 game = GameData(USER)
+plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
+on_show = []          # app.py ใส่ฟังก์ชันเปิดหน้าต่างไว้ที่นี่
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -61,13 +69,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, ninja.classes())
             if u.path == "/api/craft":
                 return self.send(200, game.get())
+            if u.path == "/api/plan":
+                return self.send(200, plan.get())
             if u.path == "/api/prices":
                 return self.prices(q)
         except (ConnectionError, BrokenPipeError):
             return None
         except Exception as e:  # noqa: BLE001
-            print("ผิดพลาด:", repr(e))
-            return self.send(502, {"error": "errCraft" if u.path == "/api/craft" else "errNinja"})
+            print("request failed:", ascii(e))
+            return self.send(502, {"error": "errCraft" if u.path in ("/api/craft", "/api/plan") else "errNinja"})
         return self.static(u.path)
 
     def prices(self, q):
@@ -93,14 +103,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
-        if self.path != "/api/pob":
+        if self.path == "/api/show":
+            for f in on_show:
+                f()
+            return self.send(200, {})
+        if self.path not in ("/api/pob", "/api/history"):
             return self.send(404, {"error": "errServer"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
             if not 0 < size < 3_000_000:
                 raise pob.PobError("errPobBig" if size else "errPobCode")
-            text = json.loads(self.rfile.read(size))["text"]
-            return self.send(200, pob.load(text))
+            body = json.loads(self.rfile.read(size))
+            if self.path == "/api/history":
+                return self.send(200, history.get(str(body["league"]), [str(k) for k in body["keys"]]))
+            return self.send(200, pob.load(body["text"]))
         except pob.PobError as e:
             return self.send(400, {"error": str(e)})
         except (ValueError, KeyError, TypeError):

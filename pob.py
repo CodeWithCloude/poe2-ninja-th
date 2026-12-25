@@ -48,7 +48,8 @@ def decode(code):
 
 def parse_item(text):
     lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
-    it = {"rarity": "", "n": "", "b": "", "cor": False, "runes": []}
+    it = {"rarity": "", "n": "", "b": "", "cor": False, "runes": [], "mods": []}
+    at = next((i for i, l in enumerate(lines) if l.startswith("Implicits:")), len(lines))
     for i, l in enumerate(lines):
         if l.startswith("Rarity:"):
             it["rarity"] = l.split(":", 1)[1].strip().upper()
@@ -61,6 +62,8 @@ def parse_item(text):
                 it["runes"].append(r)
         elif l == "Corrupted":
             it["cor"] = True
+        elif i > at and l not in ("Mirrored", "Sanctified"):
+            it["mods"].append(re.sub(r"\{[^}]*\}", "", l).strip())
     return it
 
 
@@ -105,12 +108,13 @@ def parse(xml):
         add(s.get("name") or "", s.get("itemId"))
 
     tree = doc.find("Tree")
-    specs = tree.findall("Spec") if tree is not None else []
+    specs, nodes = tree.findall("Spec") if tree is not None else [], []
     if specs:
         try:
             spec = specs[int(tree.get("activeSpec") or 1) - 1]
         except (ValueError, IndexError):
             spec = specs[0]
+        nodes = [int(x) for x in re.findall(r"\d+", spec.get("nodes") or "")]
         for s in spec.iter("Socket"):
             add("Jewel", s.get("itemId"))
 
@@ -120,6 +124,11 @@ def parse(xml):
     for g in groups:
         gems += [{"n": x.get("nameSpec") or "", "sup": "Support" in (x.get("gemId") or x.get("skillId") or "")}
                  for x in g.findall("Gem") if x.get("enabled") != "false"]
+    linked = []
+    for g in groups:
+        on = [(x.get("nameSpec") or "", "Support" in (x.get("gemId") or x.get("skillId") or "")) for x in g.findall("Gem") if x.get("enabled") != "false"]
+        sup = [n for n, s in on if s]
+        linked += [{"n": n, "sup": sup if k == 0 else []} for k, n in enumerate(n for n, s in on if not s and n)]
     try:
         main_gems = groups[int(build.get("mainSocketGroup") or 1) - 1].findall("Gem")
     except (ValueError, IndexError):
@@ -130,7 +139,7 @@ def parse(xml):
     return {"cls": build.get("className") or "", "asc": "" if asc == "None" else asc,
             "level": build.get("level") or "", "main": main or "",
             "dps": num("FullDPS", "CombinedDPS", "TotalDPS"), "life": num("Life"), "es": num("EnergyShield"),
-            "ehp": num("TotalEHP"), "items": items, "gems": gems}
+            "ehp": num("TotalEHP"), "items": items, "gems": gems, "skills": linked, "nodes": nodes}
 
 
 def load(text):

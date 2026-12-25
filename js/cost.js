@@ -1,6 +1,7 @@
 // แท็บคิดราคา Build: PoB -> ราคาทุกชิ้น บันทึกไว้ให้ราคาอัปเดตเองได้
 import { $, S, api, change, esc, link, nameCell, num, price, priceText, store, toast, tradeUrl } from "./core.js";
 import { t } from "./i18n.js";
+import { openPob } from "./plan.js";
 import { priceBuild } from "./pricing.js";
 
 let root, cur = null, saved = store.get("builds", []);
@@ -25,6 +26,7 @@ export function render(el) {
   };
   $("#out", el).onchange = onEdit;
   $("#out", el).onclick = (e) => {
+    if (e.target.closest("#toplan")) { openPob(cur.build); dispatchEvent(new CustomEvent("goto", { detail: "plan" })); return; }
     if (!e.target.closest("#save")) return;
     cur.id = String(Date.now()); cur.t = Date.now(); cur.v0 = priceBuild(cur.build, S.items, cur).total;
     saved.unshift(cur); persist(); toast(t("costSaved")); update();
@@ -70,7 +72,7 @@ function result() {
   const stat = [["DPS", b.dps], ["Life", b.life], ["ES", b.es], ["EHP", b.ehp]].filter((s) => s[1]).map(([k, v]) => `${k} <b>${num(Math.round(v))}</b>`).join(" · ");
   const slot = (s) => s === "runeSlot" || s === "gemSlot" ? t(s) : s;
   return `<section><div class="row"><div class="grow"><input data-name="1" aria-label="${t("buildName")}" value="${esc(cur.name)}" class="title">
-      <p class="dim small">${esc(title(b))} · ${t("level")} ${esc(b.level)}${stat ? " · " + stat : ""}</p></div>${cur.id ? "" : `<button id="save">${t("costSave")}</button>`}</div>
+      <p class="dim small">${esc(title(b))} · ${t("level")} ${esc(b.level)}${stat ? " · " + stat : ""}</p></div>${b.skills ? `<button id="toplan">${t("costToPlan")}</button>` : ""}${cur.id ? "" : `<button id="save">${t("costSave")}</button>`}</div>
     <div class="dim">${t("costTotal")}</div><div class="total">${price(p.total)}</div>
     <p class="small">${p.owned ? t("costOwned", priceText(p.owned)) + " · " : ""}${p.missing ? `<span class="warn">${t("costMissing", p.missing)}</span>` : ""}</p>
     <div class="scroll"><table><thead><tr><th>${t("own")}</th><th>${t("item")}</th><th class="opt">${t("slot")}</th><th class="num">${t("price")}</th><th class="num opt">${t("change7")}</th><th></th></tr></thead>
