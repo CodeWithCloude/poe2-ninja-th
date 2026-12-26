@@ -150,12 +150,14 @@ export const T = {
   Currency: ["เงินตรา", "Currency"], Fragments: ["ชิ้นส่วน", "Fragments"], Abyss: ["อะบิส", "Abyss"], UncutGems: ["หินหยาบ", "Uncut Gems"],
   LineageSupportGems: ["Lineage Gem", "Lineage Gems"], Essences: ["เอสเซนส์", "Essences"], SoulCores: ["แกนวิญญาณ", "Soul Cores"], Idols: ["เทวรูป", "Idols"],
   Runes: ["อักขระ", "Runes"], Ritual: ["ลางบอกเหตุ / พิธีกรรม", "Omens / Ritual"], Expedition: ["กองสำรวจ", "Expedition"], Delirium: ["เดลิเรียม", "Delirium"],
-  Breach: ["บรีช", "Breach"], Verisium: ["Verisium", "Verisium"], UniqueWeapons: ["อาวุธ Unique", "Unique Weapons"], UniqueArmours: ["เกราะ Unique", "Unique Armours"],
+  Breach: ["บรีช", "Breach"], Verisium: ["Verisium", "Verisium"], Forgemarks: ["รอยหลอม / รอยเลือด", "Forgemarks & Bloodmarks"], UniqueWeapons: ["อาวุธ Unique", "Unique Weapons"], UniqueArmours: ["เกราะ Unique", "Unique Armours"],
   UniqueAccessories: ["เครื่องประดับ Unique", "Unique Accessories"], UniqueFlasks: ["ขวดยา Unique", "Unique Flasks"], UniqueCharms: ["ของขลัง Unique", "Unique Charms"],
   UniqueJewels: ["จิวเวล Unique", "Unique Jewels"], UniqueSanctumRelics: ["วัตถุตกทอด Unique", "Unique Relics"], UniqueTablets: ["แผ่นหิน Unique", "Unique Tablets"], PrecursorTablets: ["แผ่นหิน", "Precursor Tablets"],
 };
 let lang = 0;
 export const setLang = (l) => { lang = l === "en" ? 1 : 0; };
+// ชื่อหมวดใหม่จากเมนูของ poe.ninja (ยังไม่มีคำแปลในแอป)
+export const addNames = (d) => { for (const [k, v] of Object.entries(d || {})) if (!Object.hasOwn(T, k)) T[k] = [v, v]; };
 export const t = (key, ...args) => {
   const v = T[key]?.[lang] ?? key;
   return typeof v === "function" ? v(...args) : v;

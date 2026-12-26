@@ -1,7 +1,7 @@
 // จุดเริ่ม: เมนู ลีก หน่วยเงิน ภาษา และการอัปเดตอัตโนมัติ
 import { $, S, api, esc, num, orb, prefs, savePrefs, store } from "./core.js";
 import { hasDict, hay, setDict, setThai } from "./gametext.js";
-import { setLang, t } from "./i18n.js";
+import { addNames, setLang, t } from "./i18n.js";
 import * as classes from "./classes.js";
 import * as convert from "./convert.js";
 import * as cost from "./cost.js";
@@ -68,7 +68,7 @@ async function poll() {
   try {
     const d = await api(`prices?league=${encodeURIComponent(league)}&since=${info?.updated ?? ""}`);
     if (mine !== job) return;       // เปลี่ยนลีกไปแล้วระหว่างรอ
-    problem = ""; info = d;
+    problem = ""; info = d; addNames(d.names);
     if (!d.same) {
       const old = S.byKey;
       S.items = d.items; addHay(); S.rates = d.rates; S.byKey = new Map(d.items.map((i) => [i.k, i]));

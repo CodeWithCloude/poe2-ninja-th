@@ -113,6 +113,7 @@ class Handler(BaseHTTPRequestHandler):
         s = ninja.prices(league)
         head = {k: s[k] for k in ("league", "updated", "checked", "rates", "failed")}
         head["refresh"] = REFRESH
+        head["names"] = {c[0]: c[2] for c in ninja.menu.list}
         if not s["cats"]:
             return self.send(502, {"error": "errNinja"})
         if q.get("since") == str(s["updated"]):

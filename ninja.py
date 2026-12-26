@@ -8,14 +8,17 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from menu import Menu
+
 BASE = "https://poe.ninja/poe2/api"
 UA = {"User-Agent": "poe2-ninja-th/1.0", "Accept": "application/json"}
 REFRESH = 600       # poe.ninja ตั้งอายุข้อมูลไว้ 10 นาที ดึงถี่กว่านี้ก็ได้ข้อมูลเดิม
 RETRY = 60          # ถ้ามีหมวดที่ดึงพลาด ลองใหม่หลังจากนี้
 KEEP_ALIVE = 1800   # หยุดอัปเดตลีกที่ไม่มีใครเปิดดูนานเกินนี้
 
+# หมวดที่รู้จักตอนออกแอป รายชื่อจริงอ่านจากเมนูของเว็บ (menu.py)
 EXCHANGE = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores",
-            "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium"]
+            "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"]
 STASH = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels",
          "UniqueSanctumRelics", "UniqueTablets", "PrecursorTablets"]
 
@@ -72,6 +75,7 @@ class Ninja:
         self.fetch_lock = threading.Lock()
         self.data = {}      # ลีก -> state
         self.seen = {}      # ลีก -> เวลาที่มีคนเปิดดูล่าสุด
+        self.menu = Menu(cache_dir, [[c, "exchange", c] for c in EXCHANGE] + [[c, "stash", c] for c in STASH])
         self._meta = {}     # ชื่อ -> (เวลา, ข้อมูล)
 
     # ---------- ลีก + ความนิยมของสาย ----------
@@ -104,8 +108,8 @@ class Ninja:
     def _fetch(self, league):
         q = urllib.parse.quote(league)
 
-        def one(cat):
-            stash = cat in STASH
+        def one(row):
+            cat, stash = row[0], row[1] == "stash"
             path = "stash/current/item" if stash else "exchange/current"
             try:
                 d = get_json(f"{BASE}/economy/{path}/overview?league={q}&type={cat}")
@@ -114,24 +118,27 @@ class Ninja:
                 return cat, None, str(e)
 
         with ThreadPoolExecutor(4) as ex:
-            return list(ex.map(one, EXCHANGE + STASH))
+            return list(ex.map(one, list(self.menu.list)))
 
     def refresh(self, league):
         with self.fetch_lock:
             old = self.data.get(league) or self._load(league)
-            if old and time.time() - old["checked"] < (RETRY if old["failed"] else REFRESH):
+            new = old and {c[0] for c in self.menu.list} - set(old["cats"]) - set(old["failed"])      # เว็บเพิ่งเพิ่มหมวด
+            if old and not new and time.time() - old["checked"] < (RETRY if old["failed"] else REFRESH):
                 self.data[league] = old
                 return old
             cats, times = dict(old["cats"]) if old else {}, dict(old["times"]) if old else {}
             rates, failed, now = (old["rates"] if old else {}), [], time.time()
-            for cat, items, extra in self._fetch(league):
+            got = self._fetch(league)
+            for cat, items, extra in got:
                 if items is None:
                     failed.append(cat)      # คงราคาเดิมของหมวดนี้ไว้ แล้วแจ้งบนหน้าจอ
                     continue
                 cats[cat], times[cat] = items, now
                 if cat == "Currency" and extra:
                     rates = extra
-            ok = len(failed) < len(EXCHANGE + STASH)
+            cats = {c[0]: cats[c[0]] for c in got if c[0] in cats}       # เรียงตามเว็บ หมวดที่เว็บเลิกแล้วหายไปเอง
+            ok = len(failed) < len(got)
             state = {"league": league, "checked": now, "updated": now if ok else (old or {}).get("updated", 0),
                      "rates": rates, "cats": cats, "times": times, "failed": failed}
             with self.lock:
@@ -140,7 +147,7 @@ class Ninja:
                 self._save(league, state)
                 if self.on_update:
                     try:
-                        self.on_update(league, [i for c in cats if times[c] == now for i in cats[c]])
+                        self.on_update(league, [i for c in cats if times.get(c) == now for i in cats[c]])
                     except Exception as e:  # noqa: BLE001 - ประวัติเสียต้องไม่ทำให้ราคาหาย
                         print("history failed:", ascii(e))
             return state
@@ -158,6 +165,7 @@ class Ninja:
                 if time.time() - t > KEEP_ALIVE:
                     continue
                 try:
+                    self.menu.check(next((l["url"] for l in self.leagues() if l["name"] == league), "standard"))
                     self.refresh(league)
                 except Exception as e:  # noqa: BLE001
                     print("refresh failed:", ascii(e))

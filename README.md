@@ -27,7 +27,8 @@
 | `build.py` | สร้าง `.exe` แล้วติดตั้งลง `%LOCALAPPDATA%\Programs\POE2 Price Check` พร้อมทางลัด |
 | `server.py` | เซิร์ฟเวอร์ในเครื่อง พอร์ต 8772 |
 | `update.py` `js/update.js` | แอปอัปเดตตัวเองจาก GitHub Releases · เลขเวอร์ชันอยู่ที่ `VERSION` |
-| `ninja.py` | ดึงราคา แคช อัปเดตเบื้องหลัง · หมวดใหม่เพิ่มที่ `EXCHANGE` / `STASH` และชื่อใน `js/i18n.js` |
+| `ninja.py` | ดึงราคา แคช อัปเดตเบื้องหลัง |
+| `menu.py` | อ่านรายชื่อหมวดจากเมนูของ poe.ninja วันละครั้ง หมวดใหม่ขึ้นเอง · คำแปลไทยของหมวดเพิ่มใน `js/i18n.js` |
 | `gamedata.py` | ฐานไอเทม + mod จาก RePoE เช็กเวอร์ชันใหม่ทุก 6 ชั่วโมง |
 | `plandata.py` | ย่อ Passive Tree + คลาส + Gem จาก RePoE สำหรับวางแผน Build |
 | `gametext.py` `js/gametext.js` | ข้อความเกมไทยทางการ (RePoE `Thai/`) แปลตอนแสดงผลด้วย `gt()` ข้อมูลข้างในเป็นอังกฤษเสมอ |

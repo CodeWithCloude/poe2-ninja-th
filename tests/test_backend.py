@@ -17,6 +17,7 @@ import gamedata  # noqa: E402
 import gametext  # noqa: E402
 import history  # noqa: E402
 import icons  # noqa: E402
+import menu  # noqa: E402
 import ninja  # noqa: E402
 import pob  # noqa: E402
 import stack  # noqa: E402
@@ -67,6 +68,38 @@ class Prices(unittest.TestCase):
                 s = n.refresh("X")
         self.assertEqual((s["cats"]["Currency"][0]["v"], s["cats"]["Runes"][0]["v"], s["failed"]), (1, 2, ["Currency"]))
         self.assertEqual(s["rates"], {"exalted": 300})
+
+    def test_new_category_ignores_fresh_cache(self):
+        rows = [(c, [{"k": c, "v": 1}], {"exalted": 300}) for c in ninja.EXCHANGE + ninja.STASH]
+        with tempfile.TemporaryDirectory() as d:
+            n = ninja.Ninja(d)
+            with mock.patch.object(n, "_fetch", side_effect=[[r for r in rows if r[0] != "Forgemarks"], rows]) as f:
+                for calls in (1, 2, 2):
+                    s = n.refresh("X")
+                    self.assertEqual(f.call_count, calls)
+            self.assertEqual(list(s["cats"]), ninja.EXCHANGE + ninja.STASH)
+
+    def test_menu_from_site(self):
+        row = "{availableViews:[`%s`],hideFromSidebar:!%d,icon:`x`,title:{id:`a`,message:`%s`},type:`%s`,url:`u`}"
+        js = ",".join([row % ("exchange", 1, c + " & x", c) for c in ninja.EXCHANGE + ["NewThing"]] + [row % ("exchange", 0, "h", "Hidden")]
+                      + [row % ("stash", 1, c, c) for c in ninja.STASH])
+        self.assertIsNone(menu.parse(js.replace("UncutGems", "Scarabs")))
+        base = menu.ASSETS + "_astro/"
+        web = {menu.PAGE.format("lg"): f'<a href="{base}a.mjs"><script src="https://evil.test/b.mjs">', base + "a.mjs": 'import"./b.mjs"', base + "b.mjs": js}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(menu, "_text", side_effect=web.__getitem__) as get:
+            n = ninja.Ninja(d)
+            for _ in range(2):
+                n.menu.check("lg")
+            self.assertEqual(get.call_count, 3)
+            self.assertIn(["NewThing", "exchange", "NewThing & x"], n.menu.list)
+            self.assertNotIn("Hidden", [c[0] for c in n.menu.list])
+            self.assertEqual(ninja.Ninja(d).menu.list, n.menu.list)
+            with mock.patch.object(ninja, "get_json", return_value={"lines": []}) as g:
+                self.assertEqual(n.refresh("X")["failed"], [])
+                self.assertTrue(any("exchange/current/overview" in c.args[0] and "type=NewThing" in c.args[0] for c in g.call_args_list))
+            n.menu.next, get.side_effect = 0, OSError()
+            n.menu.check("lg")
+            self.assertIn("NewThing", [c[0] for c in n.menu.list])
 
     def test_clean(self):
         self.assertEqual(ninja.clean("100% [Rune|Runes] [Fire]"), "100% Runes Fire")
