@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { T } from "../js/i18n.js";
-import { checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, plain, search, toUnit, parseCopied, unpriced } from "../js/pricing.js";
+import { bestPair, checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, plain, search, toUnit, parseCopied, unpriced } from "../js/pricing.js";
 
 const u = (n, b, v, cor = false, cat = "UniqueJewels") => ({ k: n + b + v, cat, n, b, v, cor, cnt: 50, ch: 10, sp: [0, 10] });
 const items = [u("Grand Spectrum", "Ruby", 32), u("Grand Spectrum", "Emerald", 3), u("From Nothing", "Diamond", 0.5, true), u("From Nothing", "Diamond", 0.2),
@@ -40,6 +40,13 @@ test("ค้นหาไม่ต้องพิมพ์ ' หรือ ö แ�
   const names = ["Atziri's Rule", "Wylund's Stake", "Guiding Palm"];
   assert.deepEqual(unpriced([u("Guiding Palm of the Eye", "Sceptre", 9)], names, "guiding"), []);
   assert.deepEqual(unpriced(l, names, "wylunds"), ["Wylund's Stake"]); assert.deepEqual(unpriced(l, names, "atziri"), []); assert.deepEqual(unpriced(l, names, "s"), []);
+});
+test("ขายเป็นเงินไหนคุ้มสุด", () => {
+  const r = { exalted: 360, chaos: 25 };
+  assert.equal(bestPair({ exalted: [14.9, 24], chaos: [1.78, 57], divine: [0.0934, 24] }, r, 11), "divine");
+  assert.equal(bestPair({ exalted: [14.9, 24], chaos: [1.78, 57], divine: [0.0934, 24] }, r), "chaos");
+  assert.equal(bestPair({ exalted: [14.9, 24], chaos: [1.78, 57], divine: [0.0934, 0.2] }, r, 11), "chaos");
+  assert.equal(bestPair({ exalted: [36, 9], chaos: [2.5, 9] }, r), ""); assert.equal(bestPair({ exalted: [3, 9] }, r), "");
 });
 test("แจ้งเตือนครั้งเดียวจนกว่าจะหลุดเป้า", () => {
   const w = { dir: "below", target: 5, fired: false };

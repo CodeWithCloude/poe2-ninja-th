@@ -2,6 +2,7 @@
 import { $, S, api, change, esc, link, nameCell, num, prefs, price, savePrefs, toast, tradeUrl } from "./core.js";
 import { gt, th } from "./gametext.js";
 import { t } from "./i18n.js";
+import { fillPairs, pairCell } from "./pairs.js";
 import { readBeside, readThai } from "./thaiocr.js";
 import { covered, fromCopied, matchScan, scanTotal } from "./match.js";
 
@@ -100,7 +101,7 @@ function row(r, i) {
   const opts = [...new Map(r.items.map((x) => [x.n + x.b + x.cor, x])).values()].sort((a, b) => b.v - a.v).slice(0, 60);
   const label = (x) => `${gt(x.n)}${x.b ? ` · ${gt(x.b)}` : ""}${x.cor ? ` · ${t("corrupted")}` : ""}`;
   return `<tr class="${r.off ? "own" : ""}"><td>${nameCell(r.hit)}${r.sure ? "" : `<small class="warn">${t("scanMaybe", opts.length)}</small>`}
-      ${opts.length > 1 ? `<select data-pick="${i}" aria-label="${t("scanPick")}">${opts.map((x) => `<option value="${esc(x.k)}" ${x === r.hit ? "selected" : ""}>${esc(label(x))}</option>`).join("")}</select>` : ""}</td>
+      ${opts.length > 1 ? `<select data-pick="${i}" aria-label="${t("scanPick")}">${opts.map((x) => `<option value="${esc(x.k)}" ${x === r.hit ? "selected" : ""}>${esc(label(x))}</option>`).join("")}</select>` : ""}${pairCell(r.hit, r.qty)}</td>
     <td class="num"><input type="number" min="1" data-qty="${i}" value="${r.qty}" aria-label="${t("amount")}"></td>
     <td class="num"><span class="price">${price(r.hit.v * r.qty)}</span><br>${change(r.hit.ch)}</td>
     <td class="small">${r.hit.cnt != null ? link(tradeUrl(r.hit), t("trade")) : ""}<button class="ghost" data-off="${i}" aria-label="${t("remove")}: ${esc(r.hit.n)}">✕</button></td></tr>`;
@@ -118,6 +119,7 @@ function paint() {
     ${cur.busy ? `<p class="dim">${cur.wait ? t("scanIcons", num(cur.wait)) : t("scanBusy")}</p>` : ""}
     ${cur.nameErr || cur.picErr || cur.thErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr || cur.thErr)}</p>` : ""}
     ${popup || !cur.rows.length || cur.text ? "" : marks()}${cur.rows.length && !cur.text ? `<p class="dim small">${t("scanNote")}</p>` : ""}`;
+  fillPairs(el);
 }
 export function update() {
   if (!cur) return;

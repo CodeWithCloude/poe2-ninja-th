@@ -73,6 +73,8 @@ function labelled(text, guess, weak, local) {
 }
 // บรรทัดนี้อยู่บนไอคอน หรือเป็นป้ายชื่อของไอคอนที่รู้แล้ว ไม่ต้องอ่านซ้ำ
 export const covered = (l, hits) => hits.some((h) => !h.weak && l.x + l.w / 2 > h.x && l.x + l.w / 2 < h.x + h.w * (h.shop ? 5.6 : 1) && l.y + l.h / 2 > h.y - h.h * 0.2 && l.y + l.h / 2 < h.y + h.h * 1.2);
+// จุดไม่ชัดที่ติดกับไอคอนอื่นในแถวเดียวกัน = ลายพื้นหลังที่ไปอ่านป้ายชื่อของไอคอนนั้น (คอลัมน์จริงห่างกว่านี้เพราะมีชื่อคั่น)
+const beside = (h, o) => o !== h && o.shop && Math.abs(o.y - h.y) < h.h * 0.6 && Math.abs(o.x - h.x) < h.w * 3;
 const amount = (r) => +(`${r.th.join(" ")} ${r.t}`.match(/(?:^|\s)(\d{1,4}) ?x(?=\s|[A-Z\u0e00-\u0e7f])/)?.[1] || 0);
 
 // ข้อความจาก Ctrl+C ในเกม (ทุกภาษา: ดูจากโครง ไม่ดูคำ) -> {row} หรือ {name} ถ้าไม่มีราคากลาง; tr = แปลชื่ออังกฤษเป็นไทย
@@ -114,11 +116,15 @@ export function matchScan(items, { lines: read = [], thai: readTh = [], hits = [
     if (same) { same.qty += m.qty; return; }
     out.push({ items: all, hit: cheapest(base.length ? base : mine), qty: m.qty, by: "name", box: l, sure: !tail, d: l.d ?? 0, k });
   });
+  const labels = [];
   for (const h of hits) {
+    if (h.weak && hits.some((o) => !o.weak && beside(h, o))) continue;
     // มีชื่อข้างไอคอน (หน้าแลกเงินตรา): เชื่อชื่อก่อนรูป เพราะอักขระหลายแบบรูปแทบเหมือนกัน
     const guess = items.find((i) => i.img === h.img)?.n;
     const label = h.th && guess ? labelled(h.th, guess, h.weak, local) : null;
     if (!guess || (h.weak && !label)) continue;
+    if (h.weak && labels.some(([o, n]) => n === label && beside(h, o))) continue;
+    if (label) labels.push([h, label]);
     const all = items.filter((i) => label && label !== guess ? i.n === label : i.img && (i.img === h.img || i.img === h.alt)), main = label && label !== guess ? all : all.filter((i) => i.img === h.img);
     if (!main.length) continue;
     // Orb ชั้นสูง/ไร้ที่ติใช้รูปเดียวกัน เกมบอกชั้นด้วยเลขโรมัน

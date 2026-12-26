@@ -70,3 +70,9 @@ test("ชื่อไทยที่คล้ายกัน เลือกต�
   const T = { A: "ลางบอกเหตุสงเคราะห์", B: "ลางบอกเหตุเสี่ยงเคราะห์" }, all = Object.keys(T).map((n) => ({ k: n, n, v: 1, img: n }));
   for (const n of "AB") assert.equal(matchScan(all, { lines: [L("abc")], thai: [L(T[n])] }, (s) => T[s] || s)[0].hit.n, n);
 });
+test("หน้าค้าเงินตรา: ลายพื้นหลังข้างไอคอนจริงไม่ถูกนับซ้ำ แต่ของในคอลัมน์ถัดไปยังอยู่", () => {
+  const h = (img, x, o = {}) => P(img, { x, w: 39, h: 39, shop: true, th: "Chaos Orb", ...o });
+  assert.deepEqual(names(matchScan(items, { hits: [h("c", 533), h("gc", 494, { weak: true, y: 10 }), h("gc", 437, { weak: true, y: 14 })] })), [["Chaos Orb", 1, "pic"]]);
+  assert.deepEqual(names(matchScan(items, { hits: [h("c", 300, { weak: true }), h("gc", 340, { weak: true })] })), [["Chaos Orb", 1, "pic"]]);
+  assert.deepEqual(names(matchScan(items, { hits: [h("c", 100), h("c", 320, { weak: true }), h("c", 100, { weak: true, y: 60 })] })), [["Chaos Orb", 3, "pic"]]);
+});

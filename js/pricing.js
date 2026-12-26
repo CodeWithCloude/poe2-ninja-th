@@ -2,6 +2,13 @@
 const ALIAS = { "ดีไวน์": "divine", "ดิไวน์": "divine", "ดีวาย": "divine", "เอ็กซ์": "exalted", "เอ็กซอลต์": "exalted", "เคออส": "chaos",
   "แอนนูล": "annulment", "รีกัล": "regal", "เวล": "vaal", "โอเมน": "omen", "เอสเซนส์": "essence", "รูน": "rune", "มิเรอร์": "mirror" };
 
+// ขายเป็นเงินไหนได้มูลค่ามากสุด (ต้องมีคนซื้อขายจริง ได้เงินอย่างน้อย 1 หน่วย และต่างจากเงินอื่นเกิน 5%)
+export function bestPair(p, rates, qty = 1) {
+  const per = { exalted: rates.exalted, chaos: rates.chaos, divine: 1 };
+  const l = Object.keys(per).filter((m) => p[m]?.[1] >= 1 && p[m][0] * qty >= 1).map((m) => [m, p[m][0] / per[m]]).sort((a, b) => b[1] - a[1]);
+  return l.length > 1 && l[0][1] > l[1][1] * 1.05 ? l[0][0] : "";
+}
+
 // รูปที่ใช้ค้นหา: ไม่สน ' ’ ตัวพิมพ์ และ ö/o
 export const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’‘`]/g, "");
 export const toUnit = (div, unit, rates) => unit === "div" ? div : div * (unit === "ex" ? rates.exalted : rates.chaos);

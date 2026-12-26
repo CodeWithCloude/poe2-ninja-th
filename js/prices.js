@@ -3,6 +3,7 @@ import { $, S, api, change, esc, link, nameCell, num, price, spark, tradeUrl } f
 import { chart } from "./chart.js";
 import { gt } from "./gametext.js";
 import { t } from "./i18n.js";
+import { fillPairs, pairCell } from "./pairs.js";
 import { history, search, unpriced } from "./pricing.js";
 import { isWatched, toggleWatch } from "./watch.js";
 
@@ -48,7 +49,7 @@ function onList(e) {
 const detail = (i) => {
   const h = history(i), u = i.cat.startsWith("Unique");
   return `<tr class="more"><td colspan="6"><div class="tip ${u ? "" : "c"}"><header>${esc(gt(i.n))}${i.b ? `<br>${esc(gt(i.b))}` : ""}</header>
-    ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(gt(m))}</li>`).join("")}</ul>` : ""}
+    ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(gt(m))}</li>`).join("")}</ul>` : ""}${pairCell(i)}
     <div class="hist"></div>${h.length ? `<table><caption>${t("perDay")}</caption>${h.map((v, k) => `<tr><td class="dim">${t("day", h.length - 1 - k)}</td><td class="num">${price(v)}</td></tr>`).reverse().join("")}</table>` : ""}
     ${i.cnt != null ? link(tradeUrl(i), t("trade")) : ""}</div></td></tr>`;
 };
@@ -77,5 +78,5 @@ export function update() {
       <td>${nameCell(i)}</td><td class="num price">${price(i.v)}</td><td class="num">${change(i.ch)}</td><td class="opt">${spark(i)}</td>
       <td class="num opt dim small">${i.cnt != null ? t("listed", num(i.cnt)) : t("volume", num(i.vol))}</td></tr>${f.open === i.k ? detail(i) : ""}`).join("")}</tbody></table></div>
     ${all.length > f.show ? `<p><button id="more">${t("more")}</button></p>` : ""}${why(all)}`);
-  if (f.open) loadHistory();
+  if (f.open) { loadHistory(); fillPairs(root); }
 }

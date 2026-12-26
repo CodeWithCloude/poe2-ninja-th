@@ -28,6 +28,7 @@
 | `server.py` | เซิร์ฟเวอร์ในเครื่อง พอร์ต 8772 |
 | `update.py` `js/update.js` | แอปอัปเดตตัวเองจาก GitHub Releases · เลขเวอร์ชันอยู่ที่ `VERSION` |
 | `ninja.py` | ดึงราคา แคช อัปเดตเบื้องหลัง |
+| `pairs.py` `js/pairs.js` | บรรทัด "ขายเป็น": ราคาตรงของคู่ Exalted / Chaos / Divine ดึงเฉพาะชิ้นที่กำลังดู |
 | `menu.py` | อ่านรายชื่อหมวดจากเมนูของ poe.ninja วันละครั้ง หมวดใหม่ขึ้นเอง · คำแปลไทยของหมวดเพิ่มใน `js/i18n.js` |
 | `gamedata.py` | ฐานไอเทม + mod จาก RePoE เช็กเวอร์ชันใหม่ทุก 6 ชั่วโมง |
 | `plandata.py` | ย่อ Passive Tree + คลาส + Gem จาก RePoE สำหรับวางแผน Build |

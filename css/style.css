@@ -79,6 +79,7 @@ tr.own td:not(:first-child) { opacity: .5; }
 .it { display: flex; gap: 10px; align-items: center; min-width: 170px; min-height: 38px; }
 .it > img { width: 36px; height: 36px; object-fit: contain; flex: none; }
 .it small { display: block; color: var(--dim); line-height: 1.3; }
+.pair { display: block; color: var(--dim); margin-top: 3px; } .pair:empty { display: none; } .pair span { white-space: nowrap; } .pair .orb { width: 16px; height: 16px; vertical-align: -3px; } .tip .pair { margin: 12px 0; font-size: 15px; }
 .nm { font: 16px/1.25 var(--name); }
 .u { color: var(--uniq); } .r { color: var(--rare); } .m { color: var(--mod); }
 .price { font-size: 16px; }

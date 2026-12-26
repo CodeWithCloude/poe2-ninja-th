@@ -7,6 +7,7 @@
 /api/plan              Passive Tree + คลาส + Gem สำหรับวางแผน Build (RePoE)
 /api/text              ข้อความเกมภาษาไทย (RePoE)
 /api/history (POST)    ประวัติราคา {league, keys}
+/api/pairs   (POST)    ราคาตรงแยกตามเงินที่รับ {league, keys} (pairs.py)
 /api/shot    (POST)    รับภาพ {png} -> {id}; GET /api/shot/<id> ได้ภาพคืน
 /api/scan-names, /api/scan-pictures (POST {id})   ชื่อ / รูปไอเทมที่เจอในภาพ (scan.py)
 /api/show    (POST)    เรียกหน้าต่างแอปที่เปิดอยู่ขึ้นมา
@@ -24,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import gametext
+import pairs
 import plandata
 import pob
 import update
@@ -52,6 +54,7 @@ ninja = Ninja(USER / "cache", on_prices)
 game = GameData(USER)
 plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
 thai = GameData(USER, "thai", 2, gametext.SOURCES, gametext.compact)
+money = pairs.Pairs()
 on_quit = []          # app.py ใส่ฟังก์ชันปิดโปรแกรม (ตัวติดตั้งเรียกก่อนลงทับ)
 updater = update.Updater(update.installed(), lambda: [f() for f in on_quit])
 on_show = []          # app.py ใส่ฟังก์ชันเปิดหน้าต่างไว้ที่นี่
@@ -139,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {})
         if self.path.startswith(("/api/shot", "/api/scan-")):
             return self.scan()
-        if self.path not in ("/api/pob", "/api/history"):
+        if self.path not in ("/api/pob", "/api/history", "/api/pairs"):
             return self.send(404, {"error": "errServer"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -148,6 +151,10 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if self.path == "/api/history":
                 return self.send(200, history.get(str(body["league"]), [str(k) for k in body["keys"]]))
+            if self.path == "/api/pairs":
+                s = ninja.data.get(str(body["league"])) or {"cats": {}}
+                known = {i["k"] for c in s["cats"].values() for i in c if "vol" in i}
+                return self.send(200, money.get(str(body["league"]), [str(k) for k in body["keys"]], known))
             return self.send(200, pob.load(body["text"]))
         except pob.PobError as e:
             return self.send(400, {"error": str(e)})

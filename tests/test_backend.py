@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import gamedata  # noqa: E402
 import gametext  # noqa: E402
+import pairs  # noqa: E402
 import history  # noqa: E402
 import icons  # noqa: E402
 import menu  # noqa: E402
@@ -100,6 +101,17 @@ class Prices(unittest.TestCase):
             n.menu.next, get.side_effect = 0, OSError()
             n.menu.check("lg")
             self.assertIn("NewThing", [c[0] for c in n.menu.list])
+
+    def test_pairs(self):
+        d = {"pairs": [{"id": "exalted", "rate": 14.9, "volumePrimaryValue": 24}, {"id": "chaos", "rate": 1.78}, {"id": "divine"}, {"id": "mirror", "rate": 1}]}
+        p = pairs.Pairs()
+        with mock.patch.object(ninja, "get_json", return_value=d) as g:
+            for _ in range(2):
+                self.assertEqual(p.get("X Y", ["Essences:a", "Evil:b"], {"Essences:a"}), {"Essences:a": {"exalted": [14.9, 24], "chaos": [1.78, 0]}})
+            self.assertEqual(g.call_count, 1)
+            self.assertIn("league=X+Y&type=Essences&id=a", g.call_args.args[0])
+            g.side_effect = OSError()
+            self.assertEqual(p.get("X", ["Essences:a"], {"Essences:a"}), {})
 
     def test_clean(self):
         self.assertEqual(ninja.clean("100% [Rune|Runes] [Fire]"), "100% Runes Fire")
