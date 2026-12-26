@@ -3,7 +3,7 @@ import { gt } from "./gametext.js";
 import { t } from "./i18n.js";
 import { autoUnit, history, isThin, toUnit } from "./pricing.js";
 
-export const S = { items: [], byKey: new Map(), rates: { exalted: 1, chaos: 1 }, league: "", leagues: [], moved: new Set(), ready: false };
+export const S = { items: [], byKey: new Map(), rates: { exalted: 1, chaos: 1 }, league: "", leagues: [], uniques: [], moved: new Set(), ready: false };
 
 export const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem("poe2nt." + k)) ?? d; } catch { return d; } },
@@ -45,7 +45,7 @@ export const nameCell = (i, extra = "") => `<div class="it">${i.img ? `<img src=
 
 export function tradeUrl(it) {
   const query = { status: { option: "any" }, stats: [{ type: "and", filters: [] }] };
-  if (it.b) { query.name = it.n; query.type = it.b; } else query.type = it.n;
+  if (it.u) query.name = it.n; else if (it.b) { query.name = it.n; query.type = it.b; } else query.type = it.n;
   return `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(S.league)}?q=${encodeURIComponent(JSON.stringify({ query, sort: { price: "asc" } }))}`;
 }
 export const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)} ↗</a>`;

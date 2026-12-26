@@ -51,7 +51,7 @@ def on_prices(league, items):
 ninja = Ninja(USER / "cache", on_prices)
 game = GameData(USER)
 plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
-thai = GameData(USER, "thai", 1, gametext.SOURCES, gametext.compact)
+thai = GameData(USER, "thai", 2, gametext.SOURCES, gametext.compact)
 on_quit = []          # app.py ใส่ฟังก์ชันปิดโปรแกรม (ตัวติดตั้งเรียกก่อนลงทับ)
 updater = update.Updater(update.installed(), lambda: [f() for f in on_quit])
 on_show = []          # app.py ใส่ฟังก์ชันเปิดหน้าต่างไว้ที่นี่

@@ -3,7 +3,7 @@ import { $, S, api, change, esc, link, nameCell, num, price, spark, tradeUrl } f
 import { chart } from "./chart.js";
 import { gt } from "./gametext.js";
 import { t } from "./i18n.js";
-import { history, search } from "./pricing.js";
+import { history, search, unpriced } from "./pricing.js";
 import { isWatched, toggleWatch } from "./watch.js";
 
 const f = { q: "", cat: "", min: null, max: null, sort: "v", dir: -1, show: 60, open: null };
@@ -38,6 +38,7 @@ function onList(e) {
   const star = e.target.closest("[data-star]"), sort = e.target.closest("[data-sort]"), row = e.target.closest("tr.item");
   if (star) toggleWatch(star.dataset.star);
   else if (sort) { const k = sort.dataset.sort; f.dir = f.sort === k ? -f.dir : k === "n" ? 1 : -1; f.sort = k; }
+  else if (e.target.closest("#wide")) { f.cat = ""; f.min = f.max = null; f.show = 60; return render(root); }
   else if (e.target.closest("#more")) f.show += 100;
   else if (row) f.open = f.open === row.dataset.k ? null : row.dataset.k;
   else return;
@@ -57,16 +58,24 @@ async function loadHistory() {
   try { const d = await api("history", { league: S.league, keys: [k] }); if (box.isConnected && d[k]) box.innerHTML = chart(d[k]); } catch { /* ยังมีตาราง 7 วัน */ }
 }
 
+// ค้นไม่เจอเพราะอะไร: อยู่หมวด/ช่วงราคาอื่น หรือ poe.ninja ไม่มีราคา
+function why(all) {
+  const other = !all.length && f.q.trim() ? search(S.items, { q: f.q }).length : 0;
+  const none = !f.cat || f.cat.startsWith("Unique") ? unpriced(S.items, S.uniques, f.q).slice(0, 8) : [];
+  return (other ? `<p><button id="wide">${t("elsewhere", num(other))}</button></p>` : "")
+    + (none.length ? `<div class="small"><p class="dim">${t("unpriced")}</p>${none.map((n) => `<p>${esc(n)} · ${link(tradeUrl({ n, u: true }), t("trade"))}</p>`).join("")}</div>` : "");
+}
+
 export function update() {
   const val = (i) => f.sort === "n" ? gt(i.n) : f.sort === "s" ? i.cnt ?? i.vol : i[f.sort] ?? -Infinity;
   const all = search(S.items, f).sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * f.dir);
   const th = (k, label, c = "") => `<th class="${c}" ${f.sort === k ? `aria-sort="${f.dir > 0 ? "ascending" : "descending"}"` : ""}><button data-sort="${k}">${label}${f.sort === k ? (f.dir > 0 ? " ↑" : " ↓") : ""}</button></th>`;
-  $("#list", root).innerHTML = `<p class="dim small">${t("found", num(all.length))}</p>` + (!all.length ? `<p>${t("none")}</p>` : `<div class="scroll"><table>
+  $("#list", root).innerHTML = `<p class="dim small">${t("found", num(all.length))}</p>` + (!all.length ? `<p>${t("none")}</p>${why(all)}` : `<div class="scroll"><table>
     <thead><tr><th></th>${th("n", t("item"))}${th("v", t("price"), "num")}${th("ch", t("change7"), "num")}<th class="opt">${t("trend")}</th>${th("s", t("supply"), "num opt")}</tr></thead>
     <tbody>${all.slice(0, f.show).map((i) => `<tr class="item ${S.moved.has(i.k) ? "moved" : ""}" data-k="${esc(i.k)}" tabindex="0" aria-expanded="${f.open === i.k}">
       <td><button class="icon ${isWatched(i.k) ? "on" : ""}" data-star="${esc(i.k)}" aria-label="${t("star")}" title="${t("star")}">${isWatched(i.k) ? "★" : "☆"}</button></td>
       <td>${nameCell(i)}</td><td class="num price">${price(i.v)}</td><td class="num">${change(i.ch)}</td><td class="opt">${spark(i)}</td>
       <td class="num opt dim small">${i.cnt != null ? t("listed", num(i.cnt)) : t("volume", num(i.vol))}</td></tr>${f.open === i.k ? detail(i) : ""}`).join("")}</tbody></table></div>
-    ${all.length > f.show ? `<p><button id="more">${t("more")}</button></p>` : ""}`);
+    ${all.length > f.show ? `<p><button id="more">${t("more")}</button></p>` : ""}${why(all)}`);
   if (f.open) loadHistory();
 }

@@ -6,7 +6,7 @@ import { bindExtra, extraForm, squireNote } from "./extra.js";
 import { gt, hay, isName } from "./gametext.js";
 import { slotName, t } from "./i18n.js";
 import { SLOTS, comparePlans, fromPob, gearList, keyStats, makeTree, newPlan, planLines, pricePlan, slotClasses, sumLines, totalHistory, uniquesFor } from "./planner.js";
-import { findUnique } from "./pricing.js";
+import { findUnique, plain } from "./pricing.js";
 import { preset } from "./sim.js";
 import { resetUndo, treeView } from "./tree.js";
 
@@ -117,7 +117,7 @@ function tierPick(g, m, i) {
 function editList() {
   const s = edit.slot, g = slotOf(s), w = q.toLowerCase();
   if (edit.u) {
-    const l = uniquesFor(kindOf(s), S.items, C.bases).filter((i) => (i.h || hay(i.n, i.b, ...i.mods)).includes(w)).sort((a, b) => b.v - a.v);
+    const l = uniquesFor(kindOf(s), S.items, C.bases).filter((i) => (i.h || plain(hay(i.n, i.b, ...i.mods))).includes(plain(q))).sort((a, b) => b.v - a.v);
     return `<table><tbody>${l.slice(0, 40).map((i) => `<tr class="item" data-u="${esc(i.k)}" tabindex="0" title="${esc(i.mods.map(gt).join("\n"))}"><td>${nameCell(i)}</td><td class="num price">${price(i.v)}</td></tr>`).join("")}</tbody></table>${l.length > 40 ? `<p class="dim small">${t("planMore", l.length - 40)}</p>` : l.length ? "" : `<p class="dim">${t("none")}</p>`}`;
   }
   if (!g || g.u) return `<p class="dim">${t("planBaseFirst")}</p>`;

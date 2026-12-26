@@ -6,7 +6,8 @@ from ninja import clean
 
 _FILES = ("base_items.min.json", "skill_gems.min.json", "item_classes.min.json", "passive_skill_trees/Default.min.json",
           "stat_translations/stat_descriptions.min.json", "stat_translations/passive_skill_stat_descriptions.min.json")
-SOURCES = tuple(p + f for f in _FILES for p in ("", "Thai/"))
+UNIQUES = "uniques.min.json"      # ชื่อ Unique ทั้งเกม (เกมภาษาไทยก็ใช้ชื่ออังกฤษ)
+SOURCES = tuple(p + f for f in _FILES for p in ("", "Thai/")) + (UNIQUES,)
 THAI = re.compile(r"[\u0e00-\u0e7f]")
 TOKEN = re.compile(r"\{\d+\}|(?:(?<![\w)])[+-])?(?:\(-?[\d.]+--?[\d.]+\)|\d+(?:\.\d+)?)")
 
@@ -23,6 +24,7 @@ def template(en, th):
 
 
 def compact(*d):
+    *d, uniques = d
     names, lines = {}, {}
     pairs = list(zip(d[::2], d[1::2]))
 
@@ -71,4 +73,4 @@ def compact(*d):
                     for p, q in zip(a, b):
                         add(p, q)
     lines.setdefault("# to any attribute", []).append(["ค่าคุณสมบัติใดก็ได้ {0}", [0]])      # ข้อความที่แอปเราเขียนเองใน Tree
-    return {"names": names, "lines": lines}
+    return {"names": names, "lines": lines, "uniques": sorted({u["name"] for u in uniques.values() if u.get("name")})}

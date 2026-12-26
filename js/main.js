@@ -7,6 +7,7 @@ import * as convert from "./convert.js";
 import * as cost from "./cost.js";
 import * as help from "./help.js";
 import * as movers from "./movers.js";
+import { plain } from "./pricing.js";
 import * as plan from "./plan.js";
 import * as prices from "./prices.js";
 import * as scan from "./scan.js";
@@ -46,14 +47,14 @@ function status() {
     + (info.failed.length ? ` · <span class="bad">${t("failed", info.failed.map((c) => t(c)).join(", "))}</span>` : "") + (problem ? ` · <span class="bad">${esc(problem)}</span>` : "");
 }
 
-const addHay = () => { for (const i of S.items) i.h = hay(i.n, i.b, ...(i.mods || [])); };
+const addHay = () => { for (const i of S.items) i.h = plain(hay(i.n, i.b, ...(i.mods || []))); };
 let asking = false;
 // ข้อความเกมภาษาไทย: โหลดครั้งเดียว ระหว่างรอแสดงอังกฤษไปก่อน
 async function loadThai() {
   if (hasDict() || asking) return;      // หน้าอังกฤษก็ใช้: อ่านชื่อไทยจากเกม
   asking = true;
   try {
-    setDict(await api("text")); addHay();
+    const d = await api("text"); setDict(d); S.uniques = d.uniques || []; addHay();
     if (S.ready && !document.activeElement?.matches("#main input, #main textarea, #main select")) show();
   } catch { /* ลองใหม่รอบหน้า */ } finally { asking = false; }
 }

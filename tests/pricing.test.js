@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { T } from "../js/i18n.js";
-import { checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, search, toUnit, parseCopied } from "../js/pricing.js";
+import { checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, plain, search, toUnit, parseCopied, unpriced } from "../js/pricing.js";
 
 const u = (n, b, v, cor = false, cat = "UniqueJewels") => ({ k: n + b + v, cat, n, b, v, cor, cnt: 50, ch: 10, sp: [0, 10] });
 const items = [u("Grand Spectrum", "Ruby", 32), u("Grand Spectrum", "Emerald", 3), u("From Nothing", "Diamond", 0.5, true), u("From Nothing", "Diamond", 0.2),
@@ -31,6 +31,15 @@ test("แปลงหน่วย ค้นหา ประวัติ พุ�
   assert.equal(search(items, { q: "รูน" }).length, 1); assert.equal(search(items, { q: "grand ruby", min: 10 }).length, 1);
   assert.deepEqual(history({ v: 110, ch: 10, sp: [0, null, 10] }).map((x) => x && Math.round(x)), [100, null, 110]);
   assert.deepEqual(movers(items).down.map((i) => i.k), ["r"]);
+});
+test("ค้นหาไม่ต้องพิมพ์ ' หรือ ö และบอก Unique ที่ไม่มีราคา", () => {
+  const l = [u("Atziri's Rule", "Staff", 1), u("Mjölner", "Maul", 9)];
+  for (const q of ["atziris rule", "Atziri’s", "ATZIRI'S RULE"]) assert.equal(search(l, { q })[0]?.n, "Atziri's Rule", q);
+  assert.equal(search(l, { q: "mjolner" }).length, 1); assert.equal(search([{ ...l[0], h: plain("Atziri's Rule") }], { q: "atziri's" }).length, 1);
+  assert.equal(parseCopied("atziris rule", l)[0].n, "Atziri's Rule");
+  const names = ["Atziri's Rule", "Wylund's Stake", "Guiding Palm"];
+  assert.deepEqual(unpriced([u("Guiding Palm of the Eye", "Sceptre", 9)], names, "guiding"), []);
+  assert.deepEqual(unpriced(l, names, "wylunds"), ["Wylund's Stake"]); assert.deepEqual(unpriced(l, names, "atziri"), []); assert.deepEqual(unpriced(l, names, "s"), []);
 });
 test("แจ้งเตือนครั้งเดียวจนกว่าจะหลุดเป้า", () => {
   const w = { dir: "below", target: 5, fired: false };

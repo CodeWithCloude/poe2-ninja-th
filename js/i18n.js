@@ -68,6 +68,8 @@ export const T = {
   none: ["ไม่พบของที่ตรงกับตัวกรอง ลองลบคำค้นหรือช่วงราคา", "Nothing matches. Try clearing the search or price range."],
   star: ["เพิ่ม/ลบรายการโปรด", "Add/remove watchlist"], perDay: ["ราคาย้อนหลัง 7 วัน", "Last 7 days"],
   day: [(n) => n ? `${n} วันก่อน` : "ล่าสุด", (n) => n ? `${n}d ago` : "Latest"],
+  elsewhere: [(n) => `มี ${n} รายการในหมวดหรือช่วงราคาอื่น กดเพื่อดู`, (n) => `${n} in other categories or prices. Show them`],
+  unpriced: ["Unique ที่มีในเกม แต่ตอนนี้ poe.ninja ไม่มีราคา", "Uniques in the game that poe.ninja has no price for right now"],
   trade: ["ค้นในเว็บเทรด", "Search trade site"], openNinja: ["ดูบน poe.ninja", "View on poe.ninja"],
   moversTitle: ["ของที่ราคาขยับแรงใน 7 วัน", "Biggest 7-day moves"],
   moversNote: ["ตัดของที่มีคนขายหรือซื้อขายน้อยออกแล้ว เพราะราคาแกว่งง่าย", "Thinly traded items are left out because their prices swing easily."],

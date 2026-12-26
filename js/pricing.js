@@ -2,6 +2,8 @@
 const ALIAS = { "ดีไวน์": "divine", "ดิไวน์": "divine", "ดีวาย": "divine", "เอ็กซ์": "exalted", "เอ็กซอลต์": "exalted", "เคออส": "chaos",
   "แอนนูล": "annulment", "รีกัล": "regal", "เวล": "vaal", "โอเมน": "omen", "เอสเซนส์": "essence", "รูน": "rune", "มิเรอร์": "mirror" };
 
+// รูปที่ใช้ค้นหา: ไม่สน ' ’ ตัวพิมพ์ และ ö/o
+export const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’‘`]/g, "");
 export const toUnit = (div, unit, rates) => unit === "div" ? div : div * (unit === "ex" ? rates.exalted : rates.chaos);
 export const fromUnit = (n, unit, rates) => unit === "div" ? n : n / (unit === "ex" ? rates.exalted : rates.chaos);
 export const autoUnit = (div) => Math.abs(div) >= 1 ? "div" : "ex";
@@ -11,15 +13,22 @@ export const isThin = (i) => i.cnt != null ? i.cnt < 5 : i.vol < 1;
 
 export function search(items, { q = "", cat = "", min = null, max = null }) {
   const alias = (w) => Object.entries(ALIAS).reduce((s, [th, en]) => s.replaceAll(th, en), w);
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean).map((w) => [w, alias(w)]);
+  const words = plain(q).trim().split(/\s+/).filter(Boolean).map((w) => [w, alias(w)]);
   return items.filter((i) => {
     if (cat && i.cat !== cat) return false;
     if (min != null && i.v < min) return false;
     if (max != null && i.v > max) return false;
     if (!words.length) return true;
-    const hay = i.h || `${i.n} ${i.b || ""} ${(i.mods || []).join(" ")}`.toLowerCase();      // h = รวมข้อความไทยแล้ว (main.js)
+    const hay = i.h || plain(`${i.n} ${i.b || ""} ${(i.mods || []).join(" ")}`);      // h = รวมข้อความไทยแล้ว (main.js)
     return words.every((w) => w.some((x) => hay.includes(x)));
   });
+}
+
+// Unique ที่มีในเกมแต่ poe.ninja ไม่มีราคา; names = ชื่อทั้งหมดจากไฟล์เกม
+export function unpriced(items, names, q) {
+  const words = plain(q).trim().split(/\s+/); if (words.join("").length < 3) return [];
+  const have = new Set(items.flatMap((i) => [i.n, i.n.split(" of the ")[0]]));      // Guiding Palm ขายแยกเป็น "of the Mind" ฯลฯ
+  return names.filter((n) => { const p = plain(n); return !have.has(n) && words.every((w) => p.includes(w)); });
 }
 
 export function movers(items, n = 15) {
@@ -48,7 +57,7 @@ export function findUnique(items, it) {
 export function parseCopied(text, items) {
   const s = String(text || "").trim(), RAR = { rare: "RARE", unique: "UNIQUE", magic: "MAGIC" };
   if (!/^Rarity:/m.test(s)) {
-    const i = s && items.find((x) => x.cat.startsWith("Unique") && x.n.toLowerCase() === s.toLowerCase());
+    const i = s && items.find((x) => x.cat.startsWith("Unique") && plain(x.n) === plain(s));
     return i ? [{ rarity: "UNIQUE", n: i.n, b: i.b, cor: false, runes: [], mods: [] }] : [];
   }
   return s.split(/^(?=Rarity:)/m).flatMap((part) => {
