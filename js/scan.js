@@ -1,10 +1,11 @@
 // แท็บแคปจอ + หน้าต่างผลเล็กข้างเมาส์ (เปิดหน้าเดียวกันด้วย #popup)
-import { $, S, api, change, esc, link, nameCell, num, prefs, price, savePrefs, toast, tradeUrl } from "./core.js";
+import { $, S, api, change, esc, link, nameCell, num, orb, prefs, price, savePrefs, toast, tradeUrl } from "./core.js";
 import { gt, th } from "./gametext.js";
 import { t } from "./i18n.js";
-import { fillPairs, pairCell } from "./pairs.js";
+import { UNIT, fillPairs, pairCell } from "./pairs.js";
 import { readBeside, readThai } from "./thaiocr.js";
-import { covered, fromCopied, matchScan, scanTotal } from "./match.js";
+import { covered, fromCopied, matchScan, rowValue, scanTotal } from "./match.js";
+import { liveRate } from "./pricing.js";
 
 export const popup = location.hash === "#popup";
 const KEYS = ["", ...Array.from({ length: 9 }, (_, i) => `F${i + 2}`)];
@@ -76,6 +77,7 @@ export async function open(id) {
   while (d.wait && mine === job) { cur.wait = d.wait; paint(); await new Promise((r) => setTimeout(r, 1500)); d = await step("scan-pictures"); }
   if (mine !== job) return;
   const hits = cur.data.hits = d.hits || []; cur.picErr = d.err; cur.wait = 0; redo();
+  const live = readRate(id, step, mine).catch(() => {});
   // อ่านไทยช้ากว่ารูปมาก: อ่านเฉพาะที่รูปบอกไม่ได้
   const nm = await names, left = (nm.lines || []).filter((l) => !covered(l, hits));
   const unsure = hits.filter((h) => h.shop && (h.weak || h.gap < 0.2)).sort((p, q) => q.s - p.s).slice(0, 18);
@@ -83,8 +85,18 @@ export async function open(id) {
     if (mine === job && unsure.length) { await readBeside(url, unsure); if (mine === job) redo(); }
     if (mine === job && (left.length || !hits.length)) { const l = await readThai(url, left, nm.at); if (mine === job) cur.data.thai = l; }
   } catch { if (mine === job) cur.thErr = t("scanThErr"); }
+  await live;
   if (mine !== job) return;
   cur.busy = false; redo();
+}
+// หน้าค้าเงินตราเปิดอยู่: ใช้อัตราตลาดสดบนจอกับของชิ้นนั้น
+async function readRate(id, step, mine) {
+  const d = await step("scan-rate"); if (!d.rate || mine !== job || !S.ready) return;
+  const unsure = d.hits.filter((h) => h.weak || h.gap < 0.2);
+  if (unsure.length) await readBeside(`/api/shot/${id}r`, unsure);
+  const [want, have] = d.hits.map((h) => matchScan(S.items, { hits: [h] }, th)[0]);
+  if (mine !== job || !want?.sure || !have?.sure) return;
+  cur.live = liveRate(d.rate, want.hit, have.hit, S.rates); redo();
 }
 // ผลทยอยมา: จำนวน/ตัวเลือก/แถวที่ผู้ใช้แก้ไปแล้วต้องอยู่
 function keepEdits(rows) {
@@ -103,7 +115,7 @@ function row(r, i) {
   return `<tr class="${r.off ? "own" : ""}"><td>${nameCell(r.hit)}${r.sure ? "" : `<small class="warn">${t("scanMaybe", opts.length)}</small>`}
       ${opts.length > 1 ? `<select data-pick="${i}" aria-label="${t("scanPick")}">${opts.map((x) => `<option value="${esc(x.k)}" ${x === r.hit ? "selected" : ""}>${esc(label(x))}</option>`).join("")}</select>` : ""}${pairCell(r.hit, r.qty)}</td>
     <td class="num"><input type="number" min="1" data-qty="${i}" value="${r.qty}" aria-label="${t("amount")}"></td>
-    <td class="num"><span class="price">${price(r.hit.v * r.qty)}</span><br>${change(r.hit.ch)}</td>
+    <td class="num">${cur.live?.k === r.hit.k ? `<span class="price">${num(cur.live.n * r.qty)} ${orb(UNIT[cur.live.m])}</span><br><small class="live">${t("liveNow")}</small>` : `<span class="price">${price(rowValue(r))}</span><br>${change(r.hit.ch)}`}</td>
     <td class="small">${r.hit.cnt != null ? link(tradeUrl(r.hit), t("trade")) : ""}<button class="ghost" data-off="${i}" aria-label="${t("remove")}: ${esc(r.hit.n)}">✕</button></td></tr>`;
 }
 function marks() {
@@ -114,7 +126,7 @@ function paint() {
   const el = root && $("#sres", root); if (!el) return;
   if (!cur) { el.innerHTML = popup ? `<p class="dim">${t("scanBusy")}</p>` : ""; return; }
   const on = cur.rows.filter((r) => !r.off);
-  el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>`
+  el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows, cur.live))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>`
     : cur.busy ? "" : cur.text ? `<p>${S.ready ? t("copyNone", esc(cur.none)) : t("loading")}</p>` : `<p>${t("scanNone")}</p>`}
     ${cur.busy ? `<p class="dim">${cur.wait ? t("scanIcons", num(cur.wait)) : t("scanBusy")}</p>` : ""}
     ${cur.nameErr || cur.picErr || cur.thErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr || cur.thErr)}</p>` : ""}

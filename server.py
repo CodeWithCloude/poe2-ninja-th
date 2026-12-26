@@ -10,6 +10,7 @@
 /api/pairs   (POST)    ราคาตรงแยกตามเงินที่รับ {league, keys} (pairs.py)
 /api/shot    (POST)    รับภาพ {png} -> {id}; GET /api/shot/<id> ได้ภาพคืน
 /api/scan-names, /api/scan-pictures (POST {id})   ชื่อ / รูปไอเทมที่เจอในภาพ (scan.py)
+/api/scan-rate (POST {id})   อัตราตลาดบนหน้าค้าเงินตราในเกม (rate.py)
 /api/show    (POST)    เรียกหน้าต่างแอปที่เปิดอยู่ขึ้นมา
 /api/update            เวอร์ชันแอป + มีตัวใหม่ไหม; POST = ดาวน์โหลดแล้วอัปเดต (update.py)
 /api/quit    (POST)    ปิดแอป
@@ -173,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, scanner.names(str(body["id"])))
             if self.path == "/api/scan-pictures":
                 return self.send(200, scanner.pictures(str(body["id"]), lambda: [i for s in list(ninja.data.values()) for c in s["cats"].values() for i in c]))
+            if self.path == "/api/scan-rate":
+                return self.send(200, scanner.rate(str(body["id"])))
             return self.send(404, {"error": "errServer"})
         except Exception as e:  # noqa: BLE001 - ภาพเสีย หรือเครื่องไม่มี OCR
             print("scan failed:", ascii(e))

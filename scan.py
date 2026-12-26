@@ -8,6 +8,7 @@ from PIL import Image
 
 import icons
 import ocr
+import rate
 
 
 class Scanner:
@@ -19,13 +20,19 @@ class Scanner:
         urls = [i["img"] for i in items if i.get("img")]
         threading.Thread(target=self.icons.load, args=(urls,), daemon=True).start()
 
-    def add(self, png, height=0, at=None):
-        """png = ภาพที่ครอบมา, height = ความสูงจอ (ใช้รู้ขนาดช่องเก็บของ), at = จุดที่คลิกในภาพ"""
+    def add(self, png, height=0, at=None, strip=None):
+        """png = ภาพที่ครอบมา, height = ความสูงจอ (ใช้รู้ขนาดช่องเก็บของ), at = จุดที่คลิกในภาพ, strip = แถบอัตราตลาดของทั้งจอ (rate.py)"""
         im = Image.open(io.BytesIO(png))
         if im.width * im.height > 40_000_000:
             raise ValueError("image too large")
+        if not strip and im.height >= 700 and im.width > im.height * 1.3:       # วางภาพทั้งจอเข้ามา
+            buf, h = io.BytesIO(), im.height
+            im.convert("RGB").crop((0, round(h * rate.TOP), im.width, round(h * rate.BOTTOM))).save(buf, "PNG")
+            strip = buf.getvalue()
         n = str(next(self.ids))
-        self.shots = dict([*self.shots.items()][-4:])
+        self.shots = dict([*self.shots.items()][-8:])
+        if strip:       # ชื่อ n + "r" ให้หน้าเว็บขอภาพไปอ่านชื่อไทยได้
+            self.shots[n + "r"] = {"im": Image.open(io.BytesIO(strip)).convert("RGB"), "height": height or im.height, "png": strip}
         self.shots[n] = {"im": im.convert("RGB"), "height": height or im.height, "at": at, "png": png}
         return n
 
@@ -59,6 +66,10 @@ class Scanner:
             h["x"] += box[0]
             h["y"] += box[1]
         return {"hits": hits}
+
+    def rate(self, n):
+        s = self.shots.get(n + "r")
+        return rate.read(s["im"], s["height"], self.icons) if s and self.icons.im and not self.icons.todo else {}
 
 
 def from_browser(body):

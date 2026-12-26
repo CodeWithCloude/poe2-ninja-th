@@ -11,6 +11,8 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
+from PIL import Image
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import gamedata  # noqa: E402
@@ -21,6 +23,7 @@ import icons  # noqa: E402
 import menu  # noqa: E402
 import ninja  # noqa: E402
 import pob  # noqa: E402
+import rate  # noqa: E402
 import stack  # noqa: E402
 import update  # noqa: E402
 
@@ -103,15 +106,21 @@ class Prices(unittest.TestCase):
             self.assertIn("NewThing", [c[0] for c in n.menu.list])
 
     def test_pairs(self):
-        d = {"pairs": [{"id": "exalted", "rate": 14.9, "volumePrimaryValue": 24}, {"id": "chaos", "rate": 1.78}, {"id": "divine"}, {"id": "mirror", "rate": 1}]}
+        d = {"pairs": [{"id": "exalted", "rate": 14.9, "volumePrimaryValue": 24, "history": [{"rate": 14.9}, {"rate": 9}, {"rate": 12}, {"rate": 13}, {"rate": 1}]}, {"id": "chaos", "rate": 1.78}, {"id": "divine"}, {"id": "mirror", "rate": 1}]}
         p = pairs.Pairs()
         with mock.patch.object(ninja, "get_json", return_value=d) as g:
             for _ in range(2):
-                self.assertEqual(p.get("X Y", ["Essences:a", "Evil:b"], {"Essences:a"}), {"Essences:a": {"exalted": [14.9, 24], "chaos": [1.78, 0]}})
+                self.assertEqual(p.get("X Y", ["Essences:a", "Evil:b"], {"Essences:a"}), {"Essences:a": {"exalted": [14.9, 24, 9, 14.9], "chaos": [1.78, 0, 1.78, 1.78]}})
             self.assertEqual(g.call_count, 1)
             self.assertIn("league=X+Y&type=Essences&id=a", g.call_args.args[0])
             g.side_effect = OSError()
             self.assertEqual(p.get("X", ["Essences:a"], {"Essences:a"}), {})
+
+    def test_market_ratio_from_game(self):
+        im = Image.open(HERE / "fixtures" / "ratio.png").convert("RGB")     # ตัวเลขจากจอจริงสามภาพ
+        got = [rate.number(im.crop((0, 22 * i, 190, 22 * i + 22)), 95, 22, 1080) for i in range(3)]
+        self.assertEqual(got, [(4.42, 1), (14, 1), (61, 1)])
+        self.assertIsNone(rate.number(Image.new("RGB", (190, 22)), 95, 22, 1080))
 
     def test_clean(self):
         self.assertEqual(ninja.clean("100% [Rune|Runes] [Fire]"), "100% Runes Fire")

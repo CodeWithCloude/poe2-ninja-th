@@ -1,9 +1,9 @@
 // "ขายเป็น" Exalted / Chaos / Divine ได้เท่าไร: เติมทีหลังในช่อง data-pair ไม่วาดตารางใหม่ (ช่องที่กำลังพิมพ์จะไม่หลุด)
 import { S, api, esc, num, orb } from "./core.js";
 import { t } from "./i18n.js";
-import { bestPair } from "./pricing.js";
+import { bestPair, swing } from "./pricing.js";
 
-const UNIT = { exalted: "ex", chaos: "chaos", divine: "div" }, KEEP = 600000, RETRY = 60000;
+export const UNIT = { exalted: "ex", chaos: "chaos", divine: "div" }, KEEP = 600000, RETRY = 60000;
 const got = new Map(), busy = new Set();
 const id = (k) => `${S.league}|${k}`;
 const fresh = (k) => { const g = got.get(id(k)); return g && Date.now() - g.at < (g.p ? KEEP : RETRY); };
@@ -11,7 +11,8 @@ const fresh = (k) => { const g = got.get(id(k)); return g && Date.now() - g.at <
 function html(k, qty) {
   const p = got.get(id(k))?.p; if (!p) return "";
   const best = bestPair(p, S.rates, qty), l = Object.keys(UNIT).filter((m) => p[m]);
-  return l.length ? `${t("sellFor")} ${l.map((m) => `<span class="${m === best ? "up" : ""}" ${m === best ? `title="${t("sellBest")}"` : ""}>${num(p[m][0] * qty)} ${orb(UNIT[m])}</span>`).join(" · ")}` : "";
+  const s = swing(p);
+  return l.length ? `${t("sellFor")} ${l.map((m) => `<span class="${m === best ? "up" : ""}" ${m === best ? `title="${t("sellBest")}"` : ""}>${num(p[m][0] * qty)} ${orb(UNIT[m])}</span>`).join(" · ")}${s ? `<em>${t("swing", num(s[1] * qty), num(s[2] * qty))} ${orb(UNIT[s[0]])}</em>` : ""}` : "";
 }
 export const pairCell = (i, qty = 1) => i.cnt != null ? "" : `<small class="pair" data-pair="${esc(i.k)}" data-n="${qty}">${html(i.k, qty)}</small>`;
 

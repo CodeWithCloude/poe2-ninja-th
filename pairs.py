@@ -6,13 +6,18 @@ from concurrent.futures import ThreadPoolExecutor
 
 import ninja
 
-KEEP, LIMIT = 600, 40
+KEEP, LIMIT, DAYS = 600, 40, 4
 MONEY = ("exalted", "chaos", "divine")
 
 
 def read(d):
-    """-> {เงิน: [ราคาต่อชิ้น, มูลค่าที่ซื้อขายใน 1 วัน (divine)]}"""
-    return {p["id"]: [p["rate"], p.get("volumePrimaryValue") or 0] for p in d.get("pairs") or [] if p.get("id") in MONEY and p.get("rate")}
+    """-> {เงิน: [ราคาต่อชิ้น, มูลค่าที่ซื้อขายใน 1 วัน (divine), ต่ำสุด, สูงสุดใน DAYS วัน]}"""
+    out = {}
+    for p in d.get("pairs") or []:
+        if p.get("id") in MONEY and p.get("rate"):
+            near = [p["rate"], *(h["rate"] for h in (p.get("history") or [])[:DAYS] if h.get("rate"))]
+            out[p["id"]] = [p["rate"], p.get("volumePrimaryValue") or 0, min(near), max(near)]
+    return out
 
 
 class Pairs:

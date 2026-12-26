@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { T } from "../js/i18n.js";
 import { bestPair, checkAlert, classTable, findUnique, fromUnit, history, movers, priceBuild, plain, search, toUnit, parseCopied, unpriced } from "../js/pricing.js";
+import { liveRate, swing } from "../js/pricing.js";
 
 const u = (n, b, v, cor = false, cat = "UniqueJewels") => ({ k: n + b + v, cat, n, b, v, cor, cnt: 50, ch: 10, sp: [0, 10] });
 const items = [u("Grand Spectrum", "Ruby", 32), u("Grand Spectrum", "Emerald", 3), u("From Nothing", "Diamond", 0.5, true), u("From Nothing", "Diamond", 0.2),
@@ -78,4 +79,17 @@ test("อ่านของที่คัดลอกมา", () => {
   const items = [{ cat: "UniqueArmours", n: "Irongrasp", b: "Knight Armour", v: 1, cor: false }];
   assert.equal(parseCopied(" irongrasp ", items)[0].b, "Knight Armour");
   assert.deepEqual([parseCopied("zzz", items), parseCopied("", items), parseCopied("Rarity: Currency\nX", items)], [[], [], []]);
+});
+test("อัตราตลาดจากหน้าค้าเงินตรา: ขาย ซื้อ แลกเงินกันเอง และเลขที่อ่านพลาด", () => {
+  const rates = { exalted: 378, chaos: 25 }, ex = { k: "e", n: "Exalted Orb", v: 1 / 378 }, div = { k: "d", n: "Divine Orb", v: 1 }, gem = { k: "g", n: "Sione's Temper", v: 0.249 };
+  assert.deepEqual(liveRate([61, 1], ex, gem, rates), { k: "g", m: "exalted", n: 61, v: 61 / 378 });
+  assert.equal(liveRate([1, 70], gem, ex, rates).n, 70);
+  assert.deepEqual([liveRate([378, 1], ex, div, rates).k, liveRate([1, 378], div, ex, rates).n], ["d", 378]);
+  assert.equal(liveRate([1, 1], ex, gem, rates), null);
+  assert.equal(liveRate([2, 1], gem, { k: "x", n: "Rune", v: 1 }, rates), null);
+});
+test("เตือนราคาแกว่งแรง", () => {
+  assert.deepEqual(swing({ exalted: [96.3, 26, 46.5, 96.3], chaos: [6, 80, 5, 7] }), ["exalted", 46.5, 96.3]);
+  assert.equal(swing({ exalted: [10, 26, 9, 11] }), null);
+  assert.equal(swing({ exalted: [10, 0.2, 1, 11] }), null);
 });

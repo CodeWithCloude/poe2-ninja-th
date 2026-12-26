@@ -4,6 +4,8 @@ import threading
 import time
 from ctypes import wintypes
 
+from rate import BOTTOM, TOP
+
 user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
 KEYS = {f"F{n}": 0x6F + n for n in range(2, 11)}
 
@@ -113,7 +115,7 @@ class CopyWatch:
 
 
 class Overlay:
-    """เรียกบนเธรดหน้าต่างเท่านั้น; done(png, ความสูงจอ, จุดคลิกหรือ None, กรอบบนจอ)"""
+    """เรียกบนเธรดหน้าต่างเท่านั้น; done(png, ความสูงจอ, จุดคลิกหรือ None, กรอบบนจอ, แถบอัตราตลาด)"""
 
     def __init__(self):
         self.form = None
@@ -186,13 +188,17 @@ class Overlay:
             if r.Width < 12 or r.Height < 12:       # คลิกเฉย ๆ = ดูชิ้นที่คลิก
                 at, r = st["a"], Rectangle(0, 0, area.Width, area.Height)
             r.Intersect(Rectangle(0, 0, area.Width, area.Height))
-            part, ms = shot.Clone(r, shot.PixelFormat), MemoryStream()
-            part.Save(ms, ImageFormat.Png)
-            part.Dispose()
-            png = bytes(Array[Byte](ms.ToArray()))
+
+            def cut(q):
+                part, ms = shot.Clone(q, shot.PixelFormat), MemoryStream()
+                part.Save(ms, ImageFormat.Png)
+                part.Dispose()
+                return bytes(Array[Byte](ms.ToArray()))
+            top = round(area.Height * TOP)
+            png, strip = cut(r), cut(Rectangle(0, top, area.Width, round(area.Height * BOTTOM) - top))
             near = (area.X + (at[0] if at else r.Left), area.Y + (at[1] if at else r.Top), 0 if at else r.Width, area.X, area.Y, area.Width, area.Height)
             close()
-            threading.Thread(target=done, args=(png, area.Height, at, near), daemon=True).start()
+            threading.Thread(target=done, args=(png, area.Height, at, near, strip), daemon=True).start()
 
         def key(_s, e):
             if e.KeyCode == Keys.Escape:

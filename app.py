@@ -91,9 +91,9 @@ class Api:
         self._popup.evaluate_js(f"window.onCopied({json.dumps(text)})")
         self._ui(show)
 
-    def _scanned(self, png, height, at, near):
+    def _scanned(self, png, height, at, near, strip):
         """แคปเสร็จ: เปิดหน้าต่างผลข้างกรอบที่ครอบ ไม่ให้บังของ"""
-        n, (x, y, w, sx, sy, sw, sh) = server.scanner.add(png, height, at), near
+        n, (x, y, w, sx, sy, sw, sh) = server.scanner.add(png, height, at, strip), near
         pw, ph, gap = 440, 520, 24
         px = x + w + gap if x + w + gap + pw <= sx + sw else max(sx, x - pw - gap)
         self._popup.resize(pw, ph)

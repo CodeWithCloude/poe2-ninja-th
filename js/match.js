@@ -140,4 +140,6 @@ export function matchScan(items, { lines: read = [], thai: readTh = [], hits = [
   // คลิกที่ไอเทม: รูปที่คลิกโดนมาก่อน แล้วชื่อที่ใกล้สุด
   return at ? out.sort((a, b) => (b.by === "pic") - (a.by === "pic") || a.d - b.d) : out.sort((a, b) => b.hit.v * b.qty - a.hit.v * a.qty);
 }
-export const scanTotal = (rows) => rows.reduce((s, r) => s + (r.off ? 0 : r.hit.v * r.qty), 0);
+// live = ราคาที่อ่านจากหน้าค้าเงินตราในเกม (pricing.js liveRate) ใช้แทนราคากลางของชิ้นนั้น
+export const rowValue = (r, live) => (live?.k === r.hit.k ? live.v : r.hit.v) * r.qty;
+export const scanTotal = (rows, live) => rows.reduce((s, r) => s + (r.off ? 0 : rowValue(r, live)), 0);

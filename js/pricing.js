@@ -9,6 +9,20 @@ export function bestPair(p, rates, qty = 1) {
   return l.length > 1 && l[0][1] > l[1][1] * 1.05 ? l[0][0] : "";
 }
 
+// ราคาแกว่งแรงใน 4 วัน -> [เงิน, ต่ำสุด, สูงสุด] ค่าเฉลี่ยของวันจึงตามราคาในเกมไม่ทัน
+export function swing(p) {
+  const m = ["exalted", "chaos", "divine"].find((x) => p[x]?.[1] >= 1 && p[x][2] > 0);
+  return m && p[m][3] >= p[m][2] * 1.4 ? [m, p[m][2], p[m][3]] : null;
+}
+// อัตราตลาดที่อ่านจากเกม (ต้องการ : มี) -> ราคาต่อชิ้นของของที่ไม่ใช่เงิน; want/have = ไอเทมในสองช่อง
+const MONEY = { "Exalted Orb": "exalted", "Chaos Orb": "chaos", "Divine Orb": "divine" };
+export function liveRate([w, h], want, have, rates) {
+  const sell = MONEY[want.n] && !(MONEY[have.n] && have.v < want.v), item = sell ? have : want, m = MONEY[(sell ? want : have).n];
+  if (!m) return null;
+  const n = sell ? w / h : h / w, v = n / { exalted: rates.exalted, chaos: rates.chaos, divine: 1 }[m];
+  return v > item.v / 8 && v < item.v * 8 ? { k: item.k, m, n, v } : null;      // ห่างเกินไป = อ่านเลขพลาด
+}
+
 // รูปที่ใช้ค้นหา: ไม่สน ' ’ ตัวพิมพ์ และ ö/o
 export const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’‘`]/g, "");
 export const toUnit = (div, unit, rates) => unit === "div" ? div : div * (unit === "ex" ? rates.exalted : rates.chaos);

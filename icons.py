@@ -196,13 +196,16 @@ class Icons:
         rank = sorted(best.values(), reverse=True)
         return (*rank[0], rank[1][:2] if len(rank) > 1 else (0, None))
 
-    def find(self, img, height, at=None):
-        """img = ภาพ RGB, height = ความสูงจอที่แคปมา, at = จุดที่คลิก (เอาเฉพาะชิ้นที่ทับจุดนั้น)
+    def find(self, img, height, at=None, shop=False):
+        """shop = ดูเฉพาะไอคอนขนาดหน้าค้าเงินตรา
+        img = ภาพ RGB, height = ความสูงจอที่แคปมา, at = จุดที่คลิก (เอาเฉพาะชิ้นที่ทับจุดนั้น)
         -> [{"img": url, "s": คะแนน, "x","y","w","h", "alt": url ที่คล้ายจนแยกไม่ออก}]"""
         img = img.convert("RGB")
         wide = ImageOps.expand(img, EDGE)
         base, found = height * CELL, []
         tries = [[base, base * SHOP], [base / 2], [base * k for k in (0.75, 0.87, 1.15, 1.35, 1.6, 2.1, 2.5)]]
+        if shop:
+            tries = [[base * SHOP]]
         with self.lock:
             for group in tries:
                 for cell in group:
@@ -216,11 +219,11 @@ class Icons:
                         if any(o["s"] > 0.9 and o["x"] < p[1] + w / 2 < o["x"] + o["w"] and o["y"] < p[2] + h / 2 < o["y"] + o["h"] for o in found):
                             continue
                         sc, u, x, y, alt = self._refine(wide, cell, p)
-                        shop = cell == base * SHOP and p[3] == (1, 1)
-                        ok = sc >= (ACCEPT if cell >= base * SHOP and len(group) == 2 else ACCEPT_ODD)
-                        if ok or shop and sc >= 0.62:
+                        small = cell == base * SHOP and p[3] == (1, 1)
+                        ok = sc >= (ACCEPT if cell >= base * SHOP and len(group) < 3 else ACCEPT_ODD)
+                        if ok or small and sc >= 0.62:
                             found.append({"img": u, "s": round(sc, 3), "x": round(x), "y": round(y), "w": round(w), "h": round(h),
-                                          "shop": shop, "weak": not ok, "gap": round(sc - alt[0], 3),        # weak = ต้องมีชื่อข้างไอคอนยืนยัน
+                                          "shop": small, "weak": not ok, "gap": round(sc - alt[0], 3),        # weak = ต้องมีชื่อข้างไอคอนยืนยัน
                                           "tier": tier(img, x, y, cell) if p[3] == (1, 1) else 0,
                                           "n": count(img, x, y, cell) if p[3] == (1, 1) else 0,
                                           "alt": alt[1] if sc - alt[0] < 0.015 else None})     # รูปแทบเหมือนกัน แยกไม่ออก
