@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BONES, OMENS, ORBS, apply, boneKind, canUse, catalystTags, count, essencesFor, fullPool, goalError, makePool, methodsFor, modText, newItem, omenFor, orb, reroll, reveal, simulate, take, unknownItems } from "../js/craft.js";
+import { BONES, OMENS, ORBS, apply, boneKind, canUse, catalystTags, count, essencesFor, fullPool, goalError, makePool, methodsFor, modText, newItem, omenFor, orb, reroll, reveal, simulate, take, treePool, unknownItems } from "../js/craft.js";
 
 const mod = (f, g, l, w = [["ring", 1], ["default", 0]], x = [f]) => ({ f, x, g, l, t: `+(${l}-${l + 4}) ${f}`, w });
 const mods = [];
@@ -103,6 +103,17 @@ test("รายการ mod ทั้งหมด: นับเฉพาะท�
   assert.deepEqual(modRows(full, 100, ess).only.map((o) => o.ess), ["Ess Odd"]);
 });
 
+test("mod จาก Genesis Tree: แยกหมวด ไม่ปนกับที่ Orb ออก และตามชนิดเครื่องประดับ", () => {
+  const T = "genesis_tree_minion", l = [...mods, mod("md", "p", 13, [["belt", 0], [T, 1], ["default", 0]]), mod("md", "p", 82, [["belt", 0], [T, 1], ["default", 0]]),
+    mod("both", "s", 1, [["ring", 1], ["genesis_tree_caster", 1], ["default", 0]]), { ...mod("ow", "s", 1, [["amulet", 0], ["breach_desecration", 1], ["default", 0]]), d: 1 }];
+  const of = (tags, ilvl = 80) => treePool(l, { t: [...tags, "default"] }, ilvl).map((f) => [f.id, f.tree, f.tiers.length, f.open.length]);
+  assert.deepEqual(of(["ring"]), [["p~minion~md", "minion", 2, 1]]);
+  assert.deepEqual([of(["belt"]), of(["amulet"]).length, of(["gloves"])], [[["s~caster~both", "caster", 1, 1]], 2, []]);
+  const p = fullPool(l, { t: ["ring", "default"] }, 80);
+  assert.ok(![...p, ...p.des].some((f) => f.tree || f.id === "pmd"));
+  assert.deepEqual([p.odd.map((f) => [f.g, f.odd]), fullPool(l, { t: ["amulet", "default"] }, 80).odd.length], [[["s", true]], 0]);
+});
+
 // ---------- Desecrate และ Omen ที่เหลือ ----------
 const K = (m, ...k) => ({ ...m, k });
 const dmods = [...mods.map((m) => K(m, m.g === "p" ? "life" : "fire")), ...["ulaman", "amanamu", "kurgal"].flatMap((h) => ["p", "s"].map((g) => ({ ...K(mod("d" + h + g, g, 65), "cold"), d: 1, h })))];
@@ -165,3 +176,92 @@ test("หาวิธีสำหรับ mod เฉพาะ Desecrate: ใช
   assert.equal(goalError(dp.des.slice(0, 2).map((f) => ({ id: f.id, tier: 1 })), dp), "goalDes");
   assert.equal(goalError([{ id: d.id, tier: 1 }], fullPool(dmods, { t: ["ring", "default"] }, 60)), "goalIlvl");
 });
+
+// ---------- ปุ่ม ? : ผลที่บอกต้องตรงกับที่สุ่มได้จริง ----------
+test("ออก mod อะไรได้: ตรงกับผลสุ่มจริงทั้งรายชื่อและโอกาส", async () => {
+  const { outcomes } = await import("../js/outcome.js"), odd = { ...K(mod("weird", "s", 1, [["amulet", 0], ["breach_desecration", 1], ["default", 0]]), "x"), d: 1 };
+  const pl = fullPool([...dmods, odd], { t: ["ring", "default"] }, 70), N = 6000, copy = (it) => ({ ...it, mods: [...it.mods] });
+  const four = () => { const it = newItem(); apply("alchemy", it, pl, { rng }); return it; };
+  const near = (a, b, m) => { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) assert.ok(Math.abs((a[k] || 0) - (b[k] || 0)) < 0.035, `${m} ${k} ${a[k]} ${b[k]}`); };
+  const told = (r, g) => Object.fromEntries(r.add.filter((x) => !g || x.g === g).map((x) => [x.f.id, x.p]));
+  for (const [o, names] of [[orb("Exalted Orb"), []], [orb("Exalted Orb"), ["Omen of Dextral Exaltation"]], [orb("Exalted Orb"), ["Omen of Homogenising Exaltation"]], [orb("Perfect Chaos Orb"), []], [orb("Chaos Orb"), ["Omen of Whittling"]]]) {
+    const it = four(), r = outcomes(o, it, pl, names), got = {}; assert.ok(r.own);
+    for (let i = 0; i < N; i++) { const c = copy(it); apply(o.op, c, pl, { min: o.min, omens: omenFor(o.op, names), rng }); const m = c.mods.at(-1), x = r.add.find((y) => y.f.id === m.fam.id); assert.ok(x?.tiers.some((y) => y.tier === m.tier)); got[m.fam.id] = (got[m.fam.id] || 0) + 1 / N; }
+    near(told(r), got, o.name + names);
+  }
+  for (const [b, names] of [["Preserved Collarbone", ["Omen of Dextral Necromancy"]], ["Preserved Collarbone", ["Omen of Dextral Necromancy", "Omen of the Liege"]], ["Altered Collarbone", ["Omen of Dextral Necromancy"]]]) {
+    const it = four(), o = BONES.find((x) => x.name === b), r = outcomes(o, it, pl, names), got = {};
+    for (let i = 0; i < N; i++) { const c = copy(it); apply("bone", c, pl, { mods: o, min: o.min || 0, omens: omenFor("bone", names), rng }); reveal(c, c.mods.findIndex((m) => m.hid), pl, { rng }); for (const m of c.offer.list) got[m.fam.id] = (got[m.fam.id] || 0) + 1 / N; }
+    near(told(r, "s"), got, b + names); assert.equal(b[1] === "l", !!got["s~" + odd.t]);
+  }
+  const lord = outcomes(OMENS.find((o) => o.lich === "kurgal"), newItem(), pl), sure = lord.add.filter((x) => x.only);
+  assert.ok(!lord.own && sure.length === 2 && sure.every((x) => x.f.h === "kurgal" && x.p === 1));
+  for (const o of [...ORBS, ...OMENS, ...BONES.filter((b) => b.kind === "Collarbone")]) for (const it of [newItem(), four()]) for (const x of [...outcomes(o, it, pl).add, ...outcomes(o, it, pl).lose]) assert.ok(x.p > 0 && x.p <= 1 + 1e-9, o.name);
+});
+
+// ---------- Reforge, Flux, Corrupt, จิวเวล ----------
+test("Forgemark / Bloodmark: เลือก mod เอง ได้ฝั่งเดิม ล็อก ทำได้ครั้งเดียว", async () => {
+  const { PLUS, putMark, reforge, markable } = await import("../js/craftplus.js"), P = (n) => PLUS.find((o) => o.name === n), more = { blood: [{ t: "Blood", x: ["Blood"], w: [["ring", 1]], f: "B", g: "s", l: 65 }], corrupt: [] };
+  const base = { c: "Ring", t: ["ring", "default"] }, p = fullPool(mods, base, 82, more), low = fullPool(mods, base, 60, more), use = (it, n, pl = p) => apply("mark", it, pl, { mods: P(n), min: P(n).min, rng });
+  const four = (pl = p) => { const it = newItem(pl); apply("alchemy", it, pl, { rng }); return it; };
+  assert.ok(!use(four(), "Vermilion Gold") && use(four(low), "Vermilion Gold", low) && !use(four(), "Crimson Iron") && !use(four(low), "Bloodvial of Rithva", low));
+  many(() => {
+    const it = four(), g = it.mods[0].fam.g, keep = it.mods.slice(2);
+    assert.ok(use(it, "Eternal Gold") && !canUse("chaos", it, p)); assert.ok(putMark(it, 0));
+    assert.ok(!canUse("exalt", it, p) && use(it, "Eternal Gold") && putMark(it, 1) && reforge(it, p, rng));
+    assert.ok(it.mods.length === 4 && it.mods[0].fam.g === g && it.mods[0].locked && it.mods[1].locked && keep.every((m) => it.mods.includes(m)));
+    assert.ok(it.mods.slice(0, 2).every((m) => m.m.l >= 50 || m.tier === 1) && !use(it, "Eternal Gold"));
+  });
+  const it = four(); if (!it.mods.some((m) => m.fam.g === "s")) return;
+  assert.ok(use(it, "Bloodvial of Rithva") && markable(it, it.pick).every((m) => m.fam.g === "s")); putMark(it, it.mods.findIndex((m) => m.fam.g === "s"));
+  assert.ok(!use(it, "Bloodvial of Rithva") && reforge(it, p, rng) && it.mods.some((m) => m.m.t === "Blood" && m.locked));
+});
+test("Flux เปลี่ยนธาตุ Tier เดิม ไม่ทำให้มีธาตุซ้ำ", async () => {
+  const { PLUS } = await import("../js/craftplus.js"), R = ["Fire", "Cold", "Lightning"].flatMap((e) => [1, 40, 60].map((l) => mod(e + "Resistance", "s", l))).concat(mod("ChaosResistance", "s", 1), mod("ChaosResistance", "s", 40));
+  const p = fullPool(R, { c: "Ring", t: ["ring", "default"] }, 82), fam = (e) => p.find((f) => f.id === `s${e}Resistance`), put = (...l) => ({ rarity: "r", mods: l.map(([e, t]) => ({ fam: fam(e), m: fam(e).tiers[t - 1], tier: t, roll: 0.5 })) }), flux = (n, it) => apply("flux", it, p, { mods: PLUS.find((o) => o.name === n), rng });
+  const it = put(["Cold", 2]); assert.ok(flux("Blazing Flux", it)); assert.deepEqual([it.mods[0].fam.id, it.mods[0].tier, it.mods[0].roll !== 0.5], ["sFireResistance", 2, true]);
+  assert.ok(!flux("Blazing Flux", put(["Fire", 1])) && !flux("Blazing Flux", put(["Fire", 1], ["Cold", 1])));
+  const v = put(["Fire", 3]); assert.ok(flux("Void Flux", v) && v.mods[0].tier === 2);
+  // ตารางจาก poe2wiki: ธาตุ T8..T1 -> Chaos; ต้านทานคู่
+  const { fluxed } = await import("../js/craftplus.js"), pair = (e, h) => ({ ...mod(e + "AndChaosDamageResistance", "s", 65), d: 1, h }), L = [...Array(8).keys()].map((i) => 1 + i * 10);
+  const q = fullPool([...L.map((l) => mod("ColdResistance", "s", l)), ...L.slice(0, 6).map((l) => mod("ChaosResistance", "s", l)), pair("Cold", "kurgal"), pair("Fire", "amanamu")], { c: "Ring", t: ["ring", "default"] }, 82), cold = q.find((f) => f.id === "sColdResistance");
+  assert.deepEqual([8, 7, 6, 5, 4, 3, 2, 1].map((n) => fluxed({ m: cold.tiers[n - 1], tier: n }, q, "Chaos").tier), [6, 5, 4, 3, 3, 2, 2, 1]);
+  const two = { m: q.des.find((f) => f.tiers[0].f.startsWith("Cold")).tiers[0], tier: 1 };
+  assert.deepEqual([fluxed(two, q, "Chaos").fam.id, fluxed(two, q, "Chaos").tier, fluxed(two, q, "Fire").m.f, fluxed(two, q, "Cold")], ["sChaosResistance", 1, "FireAndChaosDamageResistance", null]);
+});
+test("Vaal Orb, Architect's Orb, Orb of Sacrifice", async () => {
+  const { PLUS, vaalOdds } = await import("../js/craftplus.js"), corrupt = ["A", "B", "C"].map((x) => ({ t: `+(1-2) ${x}`, u: `+(5-6) ${x}`, x: [x], w: [["default", 1]] })), O = (n) => PLUS.find((o) => o.name.startsWith(n)), P = (c) => fullPool(mods, { c, t: ["ring", "default"] }, 82, { corrupt });
+  const ring = P("Ring"), bow = P("Bow"), use = (it, n, p = ring, om = []) => apply(O(n).op, it, p, { mods: O(n), omens: om, rng }), four = () => { const it = newItem(); apply("alchemy", it, ring, { rng }); return it; };
+  assert.deepEqual([vaalOdds(four(), ring), vaalOdds(four(), bow).length, vaalOdds(four(), bow, true).map(([k, x]) => [k, +x.toFixed(2)])], [[["ench", 0.25], ["roll", 0.25], ["none", 0.5]], 4, [["ench", 0.33], ["roll", 0.33], ["socket", 0.33]]]);
+  const J = Object.assign(P("Jewel"), { cap: 2 }), size = new Set();
+  assert.deepEqual([vaalOdds(four(), J).map(([k]) => k), vaalOdds(four(), P("Wand")).map(([k]) => k)], [["ench", "roll", "affix", "none"], ["ench", "roll", "qual", "none"]]);
+  many(() => { const it = newItem(J); apply("alchemy", it, J, { rng }); use(it, "Vaal", J); if (it.vaal === "affix") size.add(it.mods.length); }); assert.deepEqual([...size].sort(), [3, 5]);
+  const got = {}; let kept = 0, tried = 0;
+  many(() => {
+    const it = four(); assert.ok(!canUse("arch", it, ring, [], O("Arch"))); use(it, "Vaal"); got[it.vaal] = (got[it.vaal] || 0) + 1;
+    assert.ok(it.dead === "corrupt" && !canUse("exalt", it, ring) && !use(it, "Vaal") && it.mods.length === 4);
+    if (it.vaal !== "ench") return;
+    assert.ok(use(it, "Kamasa") && it.ench[0].t.startsWith("+(5-6)") && it.mods.length === 3 && !use(it, "Kamasa") && !use(it, "Kopec"));
+    tried++; use(it, "Arch"); if (it.dead === "gone") return; kept++; assert.ok(it.ench.length === 2 && it.ench[0].x[0] !== it.ench[1].x[0] && !use(it, "Arch"));
+  });
+  assert.ok(Math.abs(got.none / 400 - 0.5) < 0.1 && Math.abs(got.ench / 400 - 0.25) < 0.08 && kept > tried * 0.25 && kept < tried * 0.75);
+});
+test("จิวเวล: ฝั่งละ 2 mod, +1 ช่องจาก Contempt, Liquid จับคู่ตามฐาน และ Hinekora's Lock ให้ผลเดิม", async () => {
+  const { foreseen } = await import("../js/craftplus.js"), J = mods.map((m) => ({ ...m, w: [["strjewel", 1], ["default", 0]] })), base = { c: "Jewel", t: ["jewel", "strjewel", "default"] }, p = fullPool(J, base, 82);
+  const T = { "Potent Liquid Contempt": [{ c: "Ruby", t: "+1 Suffix Modifier allowed", g: "p", l: 0 }, { c: "Emerald", t: "x", g: "p", l: 0 }] }, ess = essencesFor("Jewel", p, T, { "Potent Liquid Contempt": "Removes a random modifer and Augments with a new guaranteed Crafted Fractured modifier" }, "Ruby");
+  assert.deepEqual([ess.length, ess[0].mods.length, ess[0].mods[0].frac, p.kind, p.cap], [1, 1, true, "Cranium", 2]);
+  many(() => {
+    const it = newItem(p); apply("alchemy", it, p, { rng }); assert.deepEqual([count(it, "p"), count(it, "s"), canUse("exalt", it, p)], [2, 2, false]);
+    apply("essenceP", it, p, { mods: ess[0].mods, rng }); assert.ok(it.mods.at(-1).locked);
+    while (apply("exalt", it, p, { rng })); assert.deepEqual([count(it, "p"), count(it, "s")], [2, 3]);
+  });
+  assert.equal(goalError(["pp0", "pp1", "pp2"].map((id) => ({ id, tier: 4 })), p), "goalSide");
+  const roll = () => { const it = newItem(p); apply("alchemy", it, p, { rng: foreseen(42, "Orb of Alchemy") }); return it.mods.map((m) => m.fam.id + m.tier).join(); };
+  assert.ok(roll() === roll() && foreseen(42, "a")() !== foreseen(42, "b")());
+});
+test("Crafted mod มีได้ 1 อัน: ใช้ Essence ซ้ำไม่ได้จนกว่าอันเดิมหาย", () => many(() => {
+  const it = rare(); if (!apply("essenceP", it, pool, { mods: E("Perfect Ess").mods, rng })) return;
+  assert.ok(it.mods.at(-1).crafted && !canUse("essenceP", it, pool, [], E("Perfect Ess").mods));
+  const other = [{ ...E("Ess Odd").mods[0] }]; assert.ok(!canUse("essenceP", it, pool, [], other));
+  it.mods.pop(); assert.ok(canUse("essenceP", it, pool, [], other));
+}));

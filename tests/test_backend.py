@@ -127,6 +127,15 @@ class Prices(unittest.TestCase):
 
 
 class Game(unittest.TestCase):
+    def test_enchants_bloodforged_and_jewels(self):
+        w = [{"tag": "ring", "weight": 1}]
+        mods = {"CorruptionMana1": {"domain": "item", "generation_type": "corrupted", "groups": ["M"], "text": "+(1-2) Mana", "spawn_weights": w},
+                "CorruptionUpgradeMana1": {"domain": "item", "generation_type": "unique", "text": "+(5-6) Mana", "spawn_weights": []},
+                "Blood1": {"domain": "conquerors", "generation_type": "suffix", "groups": ["B"], "type": "B", "required_level": 65, "text": "Blood", "spawn_weights": w}}
+        base = {"release_state": "released", "item_class": "Jewel", "domain": "misc", "name": "Diamond", "tags": ["jewel", "not_for_sale"], "implicits": ["none"]}
+        d = gamedata.compact(mods, {"a": base, "b": {**base, "item_class": "Ring", "domain": "item", "name": "Hidden"}})
+        self.assertEqual((d["corrupt"][0]["u"], d["blood"][0]["l"], d["mods"], [b["n"] for b in d["bases"]]), ("+(5-6) Mana", 65, [], ["Diamond"]))
+
     def test_rebuild_only_on_new_version_and_survives_outage(self):
         stat = {"domain": "item", "generation_type": "prefix", "groups": ["A"], "type": "A", "required_level": 1, "text": "+(1-2) [Life|Life]",
                 "spawn_weights": [{"tag": "ring", "weight": 1}]}

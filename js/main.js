@@ -5,6 +5,7 @@ import { addNames, setLang, t } from "./i18n.js";
 import * as classes from "./classes.js";
 import * as convert from "./convert.js";
 import * as cost from "./cost.js";
+import * as find from "./find.js";
 import * as help from "./help.js";
 import * as movers from "./movers.js";
 import { plain } from "./pricing.js";
@@ -106,7 +107,7 @@ async function start() {
 }
 
 setLang(prefs.lang); setThai(prefs.lang === "th"); chrome(); show(); status();
-const go = (k) => { prefs.tab = k; savePrefs(); chrome(); show(); scrollTo(0, 0); };
+const go = (k) => { find.close(); prefs.tab = k; savePrefs(); chrome(); show(); scrollTo(0, 0); };
 addEventListener("goto", (e) => go(e.detail));
 $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); };
 $("#help").onclick = () => go("help");
@@ -123,7 +124,7 @@ const desktop = () => {
   window.pywebview.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote"));
 };
 if (window.pywebview?.api?.pin) desktop(); else addEventListener("pywebviewready", desktop, { once: true });
-$("#lang").onclick = () => { prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); update.paint(); };
+$("#lang").onclick = () => { find.close(); prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); update.paint(); };
 // app.py เรียกในหน้าต่างผลเมื่อแคปเสร็จ; ค่าตั้งอาจเปลี่ยนจากหน้าต่างหลักแล้ว
 const wake = () => {
   Object.assign(prefs, store.get("prefs", {})); setLang(prefs.lang); setThai(prefs.lang === "th"); chrome();
@@ -131,5 +132,5 @@ const wake = () => {
 };
 window.onScan = (id) => { wake(); scan.open(id); };
 window.onCopied = (text) => { wake(); scan.copied(text); };
-if (scan.popup) addEventListener("keydown", (e) => { if (e.key === "Escape") window.pywebview?.api.close(); });
+if (scan.popup) addEventListener("keydown", (e) => { if (e.key === "Escape") window.pywebview?.api.close(); }); else find.setup();
 start();

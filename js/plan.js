@@ -1,7 +1,7 @@
 // แท็บวางแผน Build: ของ สกิล Tree รวม Stat เทียบแผน ราคารวมสดจาก poe.ninja
 import { $, S, api, change, esc, link, nameCell, num, price, store, toast, tradeUrl } from "./core.js";
 import { chart } from "./chart.js";
-import { makePool } from "./craft.js";
+import { makePool, treePool } from "./craft.js";
 import { bindExtra, extraForm, squireNote } from "./extra.js";
 import { gt, hay, isName } from "./gametext.js";
 import { slotName, t } from "./i18n.js";
@@ -17,7 +17,7 @@ const save = () => { store.set("plans", plans); store.set("plan", curId); };
 const cls = (p) => P.classes.find((c) => c.n === p.cls);
 const ascName = (p) => cls(p).asc.find((a) => a.i === p.asc)?.n || "";
 const line = (s) => gt(s).split("\n").join(", ");
-const pool = (base) => { const b = C.bases.find((x) => x.n === base); return b ? makePool(C.mods, b, ILVL) : []; };
+const pool = (base) => { const b = C.bases.find((x) => x.n === base); return b ? [...makePool(C.mods, b, ILVL), ...treePool(C.mods, b, ILVL)] : []; };
 function addPlan(p) { p.id = String(Date.now()) + plans.length; p.name ||= ascName(p); plans.unshift(p); curId = p.id; edit = null; resetUndo(); save(); }
 
 // เปิดจากแท็บคิดราคา Build
@@ -107,7 +107,7 @@ function editor(s, g) {
 function rareTop(k, g) {
   const cl = slotClasses(k), r = g && !g.u ? g : null, bases = C.bases.filter((b) => cl.includes(b.c)), imported = r?.mods.some((m) => !m.id);
   return `<div class="tools"><select id="ebase" aria-label="${t("simBase")}"><option value="">${t("planBase")}</option>${bases.map((b) => `<option value="${esc(b.n)}" ${r?.b === b.n ? "selected" : ""}>${esc(gt(b.n))}</option>`).join("")}</select>
-      <label>${t("manual")} <input type="number" id="eprice" min="0" step="any" value="${r?.price ?? ""}" ${r ? "" : "disabled"}></label>${r && !imported && r.mods.length ? `<button data-act="sim">${t("planSim")}</button>` : ""}</div>
+      <label>${t("manual")} <input type="number" id="eprice" min="0" step="any" value="${r?.price ?? ""}" ${r ? "" : "disabled"}></label>${r && !imported && r.mods.length && !r.mods.some((m) => pool(r.b).find((f) => f.id === m.id)?.tree) ? `<button data-act="sim">${t("planSim")}</button>` : ""}</div>
     ${r?.mods.length ? `<ul class="emods">${r.mods.map((m, i) => `<li>${m.id ? tierPick(r, m, i) : `<span class="m">${esc(line(m.t))}</span>`} <button class="ghost" data-delmod="${i}" aria-label="${t("remove")}">✕</button></li>`).join("")}</ul>` : ""}`;
 }
 function tierPick(g, m, i) {
@@ -122,7 +122,7 @@ function editList() {
   }
   if (!g || g.u) return `<p class="dim">${t("planBaseFirst")}</p>`;
   const used = g.mods.filter((m) => m.id), fams = pool(g.b), x = new Set(used.flatMap((m) => fams.find((f) => f.id === m.id)?.x || []));
-  return `<div class="two">${["p", "s"].map((sd) => { const full = used.filter((m) => m.id[0] === sd).length >= 3; return `<div><h3>${sd === "p" ? "Prefix" : "Suffix"}</h3>${fams.filter((f) => f.g === sd && hay(f.open[0].m.t).includes(w)).map((f) => `<button class="fam" data-fam="${esc(f.id)}" ${full || f.x.some((k) => x.has(k)) ? "disabled" : ""}>${esc(line(f.open[0].m.t))}</button>`).join("") || "–"}</div>`; }).join("")}</div>`;
+  return `<div class="two">${["p", "s"].map((sd) => { const full = used.filter((m) => m.id[0] === sd).length >= 3; return `<div><h3>${sd === "p" ? "Prefix" : "Suffix"}</h3>${fams.filter((f) => f.g === sd && hay(f.open[0].m.t).includes(w)).map((f) => `<button class="fam" data-fam="${esc(f.id)}" ${full || f.x.some((k) => x.has(k)) ? "disabled" : ""}>${esc(line(f.open[0].m.t))}${f.tree ? ` <small class="dim">Genesis Tree</small>` : ""}</button>`).join("") || "–"}</div>`; }).join("")}</div>`;
 }
 async function history() {
   const rows = pricePlan(cur(), S.items).rows, keys = [...new Set(rows.filter((r) => r.hit).map((r) => r.hit.k))], el = $("#phist", root);

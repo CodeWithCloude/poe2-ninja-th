@@ -3,6 +3,8 @@
 // Desecrate / Omen: กฎจาก poe2wiki (Desecrated modifier, Omen of ... › Mechanics)
 // เกมไม่เปิดเผยน้ำหนักของ mod: สุ่มชนิด mod เท่ากันทุกชนิด แล้วสุ่ม Tier เท่ากัน
 
+import { AFTER, PLUS, canPlus, doPlus } from "./craftplus.js";
+
 const tier = (name, op, min) => ({ name, op, min });
 const three = (name, op, g, p) => [tier(name, op, 0), tier(`Greater ${name}`, op, g), tier(`Perfect ${name}`, op, p)];
 export const ORBS = [
@@ -24,26 +26,41 @@ export const OMENS = [
   { name: "Omen of Putrefaction", op: "bone", rot: true }, { name: "Omen of Abyssal Echoes", op: "reveal", again: true },
   { name: "Omen of the Blessed", op: "divine", bless: true }, { name: "Omen of Sanctification", op: "divine", sanct: true },
   { name: "Omen of Sinistral Annulment", op: "annul", side: "p" }, { name: "Omen of Dextral Annulment", op: "annul", side: "s" }, { name: "Omen of Greater Annulment", op: "annul", twice: true },
+  { name: "Omen of Corruption", op: "vaal", change: true },
 ];
 export const orb = (name) => ORBS.find((o) => o.name === name);
 // กระดูกที่ใช้ Desecrate: Gnawed ใช้ได้ถึง ilvl 64, Ancient การันตี mod เลเวล 40 ขึ้นไป
-export const BONES = ["Jawbone", "Rib", "Collarbone"].flatMap((k) => [{ name: `Gnawed ${k}`, op: "bone", kind: k, max: 64 }, { name: `Preserved ${k}`, op: "bone", kind: k }, { name: `Ancient ${k}`, op: "bone", kind: k, min: 40 }]);
-export const boneKind = (tags) => tags.some((x) => ["ring", "amulet", "belt"].includes(x)) ? "Collarbone" : tags.includes("armour") ? "Rib" : "Jawbone";
-// Catalyst ของแหวน / สร้อย -> แท็กของ mod ที่มันเสริม
-export const catalystTags = (desc = "") => { const m = /^Adds quality that enhances (.+?) modifiers on a ring or amulet/.exec(desc); return m && m[1].toLowerCase().split(/, | and /).map((s) => s.replace(/ /g, "_")); };
-const LIMIT = { n: 0, m: 1, r: 3 };
+export const BONES = ["Jawbone", "Rib", "Collarbone"].flatMap((k) => [{ name: `Gnawed ${k}`, op: "bone", kind: k, max: 64 }, { name: `Preserved ${k}`, op: "bone", kind: k }, { name: `Ancient ${k}`, op: "bone", kind: k, min: 40 }])
+  .concat({ name: "Altered Collarbone", op: "bone", kind: "Collarbone", odd: true }, { name: "Preserved Cranium", op: "bone", kind: "Cranium" });      // odd = มี mod Otherworldly ให้ลุ้นด้วย
+export const boneKind = (tags) => tags.includes("jewel") ? "Cranium" : tags.some((x) => ["ring", "amulet", "belt"].includes(x)) ? "Collarbone" : tags.includes("armour") ? "Rib" : "Jawbone";
+// Catalyst ของแหวน / สร้อย หรือจิวเวล (jewel) -> แท็กของ mod ที่มันเสริม
+export const catalystTags = (desc = "", jewel = null) => { const m = /^Adds quality that enhances (.+?) modifiers on a (ring or amulet|jewel)/.exec(desc); if (m && jewel != null && jewel !== (m[2] === "jewel")) return null; return m && m[1].toLowerCase().split(/, | and /).map((s) => s.replace(/ /g, "_")); };
+// จำนวน mod ต่อฝั่ง: Magic 1, Rare 3 (จิวเวล 2) + mod "+1 Suffix Modifier allowed"
+const extra = (item, g) => item.mods.filter((m) => m.m.t === `+1 ${g === "p" ? "Prefix" : "Suffix"} Modifier allowed`).length;
+export const limit = (item, g) => item.rarity === "n" ? 0 : (item.rarity === "m" ? 1 : item.cap || 3) + extra(item, g);
 
 // แท็กแรกที่ตรงกับฐานเป็นตัวตัดสินว่า mod ลงได้ไหม
 const spawns = (mod, tags) => { for (const [tag, w] of mod.w) if (tags.includes(tag)) return w > 0; return false; };
 
 // des = เอาเฉพาะ mod ที่ออกจากการ Desecrate เท่านั้น (ปกติแนบไว้ที่ pool.des)
 export function makePool(mods, base, ilvl, des = false) {
+  return families(mods.filter((m) => !!m.d === des && spawns(m, base.t)), ilvl, (m) => des ? { id: `${m.g}~${m.t}`, d: true, h: m.h } : { id: m.g + m.f });
+}
+// mod ที่มีเฉพาะบนแหวน/สร้อย/เข็มขัดจาก Genesis Tree ไม่มีวันออกจาก Orb; tree = minion | caster
+const TREE = { genesis_tree_minion: "minion", genesis_tree_caster: "caster" };
+const jewellery = (base) => base.t.some((x) => ["ring", "amulet", "belt"].includes(x));
+// mod Otherworldly จากกระดูก Altered Collarbone
+const oddPool = (mods, base, ilvl) => jewellery(base) ? families(mods.filter((m) => m.d && m.w.some(([x, w]) => x === "breach_desecration" && w > 0) && spawns(m, ["breach_desecration", ...base.t])), ilvl, (m) => ({ id: `${m.g}~${m.t}`, d: true, odd: true })) : [];
+export function treePool(mods, base, ilvl) {
+  if (!jewellery(base)) return [];
+  return Object.entries(TREE).flatMap(([tag, tree]) => families(mods.filter((m) => m.w.some(([x, w]) => x === tag && w > 0) && !spawns(m, base.t) && spawns(m, [tag, ...base.t])), ilvl, (m) => ({ id: `${m.g}~${tree}~${m.f}`, tree })));
+}
+function families(mods, ilvl, head) {
   const fam = new Map();
   for (const m of mods) {
-    if (!!m.d !== des || !spawns(m, base.t)) continue;
-    const id = des ? `${m.g}~${m.t}` : m.g + m.f;
-    if (!fam.has(id)) fam.set(id, { id, g: m.g, x: m.x, k: m.k || [], ...(des ? { d: true, h: m.h } : {}), tiers: [] });
-    fam.get(id).tiers.push(m);
+    const h = head(m);
+    if (!fam.has(h.id)) fam.set(h.id, { g: m.g, x: m.x, k: m.k || [], ...h, tiers: [] });
+    fam.get(h.id).tiers.push(m);
   }
   const out = [];
   for (const f of fam.values()) {
@@ -53,17 +70,19 @@ export function makePool(mods, base, ilvl, des = false) {
   }
   return out;
 }
-export const fullPool = (mods, base, ilvl) => Object.assign(makePool(mods, base, ilvl), { ilvl, kind: boneKind(base.t), des: makePool(mods, base, ilvl, true) });
-const every = (pool) => [...pool, ...(pool.des || [])];
+// more = { corrupt, blood } จากข้อมูลเกม: Enchant ของ Vaal Orb และ mod Bloodforged
+export const fullPool = (mods, base, ilvl, more = {}) => Object.assign(makePool(mods, base, ilvl), { cls: base.c, ...(base.t.includes("jewel") ? { cap: 2 } : {}),
+  corrupt: (more.corrupt || []).filter((e) => !!e.j === base.t.includes("jewel") && spawns(e, base.t)), blood: families((more.blood || []).filter((m) => spawns(m, base.t)), ilvl, (m) => ({ id: `s~${m.t}`, blood: true })), ilvl, kind: boneKind(base.t), des: makePool(mods, base, ilvl, true), odd: oddPool(mods, base, ilvl), tree: treePool(mods, base, ilvl) });
+export const every = (pool) => [...pool, ...(pool.des || []), ...(pool.odd || [])];
 
-export const newItem = () => ({ rarity: "n", mods: [] });
+export const newItem = (pool) => ({ rarity: "n", mods: [], ...(pool?.cap ? { cap: pool.cap } : {}) });
 export const count = (item, g) => item.mods.reduce((n, m) => n + (m.fam.g === g), 0);
-const room = (item, g, max = LIMIT[item.rarity]) => count(item, g) < max;
+export const room = (item, g) => count(item, g) < limit(item, g);
 const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 
 const tagsOf = (item) => new Set(item.mods.flatMap((m) => m.fam.k || []));
 // same = แท็กที่ mod ใหม่ต้องมีอย่างน้อย 1 อัน (ไม่มีแท็กเลย = สุ่มปกติ)
-function options(pool, item, side, same) {
+export function options(pool, item, side, same) {
   const p = side !== "s" && room(item, "p"), s = side !== "p" && room(item, "s");
   return pool.filter((f) => (f.g === "p" ? p : s) && !item.mods.some((m) => m.fam.x.some((x) => f.x.includes(x))) && (!same?.size || f.k.some((k) => same.has(k))));
 }
@@ -73,19 +92,19 @@ function favour(list, tags, rng) {
   let r = rng() * w.reduce((a, b) => a + b, 0);
   return list.find((_, i) => (r -= w[i]) < 0) ?? list.at(-1);
 }
-function addMod(pool, item, rng, min = 0, side = null, same = null, fav = null) {
+export function addMod(pool, item, rng, min = 0, side = null, same = null, fav = null) {
   const list = options(pool, item, side, same), f = fav && list.length ? favour(list, fav, rng) : pick(list, rng);
   if (!f) return false;
   item.mods.push(rollTier(f, min, rng));
   return true;
 }
-function rollTier(f, min, rng) {
+export function rollTier(f, min, rng) {
   const ok = f.open.filter((o) => o.m.l >= min);
   const o = pick(ok.length ? ok : [f.open[0]], rng);   // ทุก Tier ต่ำกว่าขั้นต่ำ -> เหลือ Tier สูงสุดไว้
   return { fam: f, m: o.m, tier: o.tier, roll: rng(), locked: false };
 }
-const removable = (item, side, light) => item.mods.filter((m) => !m.locked && (!side || m.fam.g === side) && (!light || m.des));
-function removeMod(item, rng, side, lowest, light) {
+export const removable = (item, side, light) => item.mods.filter((m) => !m.locked && !m.mark && (!side || m.fam.g === side) && (!light || m.des));
+export function removeMod(item, rng, side, lowest, light) {
   let c = removable(item, side, light);
   if (lowest) { const l = Math.min(...c.map((m) => m.m.l)); c = c.filter((m) => m.m.l === l); }
   const x = pick(c, rng);
@@ -94,18 +113,18 @@ function removeMod(item, rng, side, lowest, light) {
 }
 
 export const omenFor = (op, names) => OMENS.filter((o) => o.op === op && names.includes(o.name));
-const merge = (omens) => ({ side: omens.find((o) => o.side)?.side ?? null, lich: omens.find((o) => o.lich)?.lich ?? null,
-  ...Object.fromEntries(["twice", "lowest", "same", "cat", "light", "rot", "bless", "sanct"].map((k) => [k, omens.some((o) => o[k])])) });
+export const merge = (omens) => ({ side: omens.find((o) => o.side)?.side ?? null, lich: omens.find((o) => o.lich)?.lich ?? null,
+  ...Object.fromEntries(["twice", "lowest", "same", "cat", "light", "rot", "bless", "sanct", "change"].map((k) => [k, omens.some((o) => o[k])])) });
 
 // ---------- Desecrate ----------
 // mod ที่ยังไม่เปิด: กินช่อง Prefix / Suffix แต่ยังไม่มีกลุ่ม และนับเป็นเลเวล 1 (poe2wiki: Omen of Whittling)
 const hidden = (g, how) => ({ fam: { id: `${g}?`, g, x: [], k: [] }, m: { t: "", l: 1 }, tier: 0, roll: 0, locked: false, des: true, hid: how });
-const crackable = (item) => item.mods.filter((m) => !m.des);        // mod จาก Desecrate ล็อกด้วย Fracturing Orb ไม่ได้
+export const crackable = (item) => item.mods.filter((m) => !m.des);        // mod จาก Desecrate ล็อกด้วย Fracturing Orb ไม่ได้
 // ตัวเลือก 3 อันตอนเปิด: อย่างน้อย 1 อันเป็น mod เฉพาะ Desecrate ถ้าฐานและ ilvl นี้มี
 function offers(item, m, pool, rng) {
-  const taken = item.mods.filter((x) => x !== m).flatMap((x) => x.fam.x), { min = 0, lich, rot } = m.hid;
+  const taken = item.mods.filter((x) => x !== m).flatMap((x) => x.fam.x), { min = 0, lich, rot, odd } = m.hid;
   const fit = (l) => l.filter((f) => f.g === m.fam.g && !f.x.some((x) => taken.includes(x)));
-  const only = rot ? [] : fit(pool.des || []).filter((f) => !lich || f.h === lich), out = [];
+  const only = rot ? [] : fit([...(pool.des || []), ...(odd ? pool.odd || [] : [])]).filter((f) => !lich || f.h === lich), out = [];
   if (only.length) out.push(pick(only, rng));
   const rest = [...fit(pool), ...only];
   while (out.length < 3) { const l = rest.filter((f) => !out.includes(f)); if (!l.length) break; out.push(pick(l, rng)); }
@@ -132,21 +151,23 @@ const CLASS = { Foci: "Focus", Quarterstaves: "Warstaff", Staves: "Staff", "Cres
 const classOf = (s) => CLASS[s] || s.replace(/s$/, "");
 const flat = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
 // Essence ที่ใช้กับไอเทมประเภทนี้ได้ พร้อม mod ที่การันตี; table = js/essences.js, desc = คำอธิบายในเกม
-export function essencesFor(cls, pool, table, desc) {
+const grant = (s) => flat(s).replace(/^(notable|small) passive skills in radius also grant /, "");      // จิวเวล Time-Lost: ไฟล์เกมไม่มีคำนำหน้านี้
+export function essencesFor(cls, pool, table, desc, base = "") {
   const known = new Map();
   for (const f of pool) f.tiers.forEach((m, i) => known.set(f.g + flat(m.t), { fam: f, m, tier: i + 1 }));
   return Object.entries(table).flatMap(([name, rows]) => {
-    const d = desc[name] || "", mods = rows.filter((r) => classOf(r.c) === cls).map((r) => known.get(r.g + flat(r.t))
+    const d = desc[name] || "", mods = rows.filter((r) => r.c === base || classOf(r.c) === cls).map((r) => known.get(r.g + flat(r.t)) || known.get(r.g + grant(r.t))
       || (() => { const m = { t: r.t, l: r.l, g: r.g }; return { fam: { id: `${r.g}:${flat(r.t)}`, g: r.g, x: [flat(r.t)], tiers: [m], open: [{ m, tier: 1 }] }, m, tier: 1 }; })());
     if (!mods.length || !d.includes("guaranteed")) return [];
-    return [{ name, op: d.startsWith("Removes") ? "essenceP" : "essence", mods }];
+    return [{ name, op: d.startsWith("Removes") ? "essenceP" : "essence", mods: d.includes("Fractured") ? mods.map((m) => ({ ...m, frac: true })) : mods, ...(name.includes("Alloy") ? { alloy: true } : name.includes("Liquid") ? { alloy: true, liquid: true} : {}) }];
   });
 }
 const clash = (item, m) => item.mods.some((x) => x.fam.x.some((k) => m.fam.x.includes(k)));
 // ฝั่งที่ต้องลบ: ถ้าฝั่งของ mod ใหม่เต็ม ต้องลบฝั่งนั้น
-const mustSide = (item, m) => count(item, m.fam.g) >= 3 ? m.fam.g : null;
-function essOptions(op, item, mods, side) {
-  return (mods || []).filter((m) => {
+export const mustSide = (item, m) => item.rarity === "r" && !room(item, m.fam.g) ? m.fam.g : null;
+export function essOptions(op, item, mods, side) {
+  if (item.mods.some((m) => m.crafted)) return [];          // Crafted (Essence / Alloy / Liquid) มีได้ 1 อันต่อไอเทม (แพตช์ 0.5.0)
+  return (Array.isArray(mods) ? mods : []).filter((m) => {
     if (clash(item, m)) return false;
     if (op === "essence") return true;
     const need = mustSide(item, m);
@@ -157,7 +178,7 @@ function essOptions(op, item, mods, side) {
 // ใช้ได้ไหมกับไอเทมตอนนี้ (true/false)
 export function canUse(op, item, pool, omens = [], mods = null) {
   const { side, same, cat, light, twice, lich, bless, sanct } = merge(omens), r = item.rarity, need = same && twice ? 2 : 1, like = same ? tagsOf(item) : null;
-  if (item.dead || item.offer) return false;            // Corrupted / Sanctified หรือกำลังเลือก mod อยู่
+  if (item.offer || item.pick || (item.dead && !AFTER.includes(op)) || (op !== "mark" && item.mods.some((m) => m.mark))) return false;            // Corrupted / Sanctified หรือกำลังเลือก mod อยู่
   switch (op) {
     case "transmute": return r === "n";
     case "augment": return r === "m" && options(pool, item, null).length > 0;
@@ -170,22 +191,22 @@ export function canUse(op, item, pool, omens = [], mods = null) {
     case "essenceP": return r === "r" && essOptions(op, item, mods, side).length > 0;
     case "divine": return bless ? !sanct && !!item.imp?.length : sanct ? r === "r" : item.mods.length > 0 || !!item.imp?.length;
     case "fracture": return r === "r" && crackable(item).length >= 4 && !item.mods.some((m) => m.locked);
-    case "bone": return r === "r" && !item.mods.some((m) => m.des) && !(mods?.max < pool.ilvl) && !(lich && mods?.kind === "Rib") && (!!options(pool, item, side).length || removable(item, side).length > 0);
-    default: return false;
+    case "bone": return r === "r" && !item.mods.some((m) => m.des) && !(mods?.max < pool.ilvl) && !(lich && ["Rib", "Cranium"].includes(mods?.kind)) && (!!options(pool, item, side).length || removable(item, side).length > 0);
+    default: return canPlus(op, item, pool, mods);
   }
 }
 
 // แก้ item ในตัว คืน false ถ้าใช้ไม่ได้ (ไม่เสียของ)
 export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = Math.random } = {}) {
   if (!canUse(op, item, pool, omens, mods)) return false;
-  const { side, twice, lowest, same, cat, light, lich, rot, bless, sanct } = merge(omens), like = same ? tagsOf(item) : null;
+  const { side, twice, lowest, same, cat, light, lich, rot, bless, sanct, change } = merge(omens), like = same ? tagsOf(item) : null;
   switch (op) {
     case "transmute": item.rarity = "m"; addMod(pool, item, rng, min); break;
     case "augment": addMod(pool, item, rng, min); break;
     case "regal": item.rarity = "r"; addMod(pool, item, rng, min, side, like); break;
     case "alchemy":
       item.rarity = "r"; item.mods = [];
-      if (side) for (let i = 0; i < 3; i++) addMod(pool, item, rng, 0, side);
+      if (side) while (addMod(pool, item, rng, 0, side));
       while (item.mods.length < 4 && addMod(pool, item, rng));
       break;
     case "exalt": {
@@ -199,7 +220,7 @@ export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = 
     case "essence": case "essenceP": {
       const m = pick(essOptions(op, item, mods, side), rng);
       if (op === "essence") item.rarity = "r"; else removeMod(item, rng, mustSide(item, m) || side);
-      item.mods.push({ ...m, roll: rng(), locked: false });
+      item.mods.push({ ...m, roll: rng(), locked: !!m.frac, crafted: true });
       break;
     }
     case "divine":
@@ -216,9 +237,10 @@ export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = 
       }
       let g = side || (room(item, "p") && room(item, "s") ? pick(["p", "s"], rng) : room(item, "p") ? "p" : "s");
       if (!room(item, g)) g = removeMod(item, rng, side).fam.g;      // ช่องเต็ม: ลบ mod สุ่ม 1 อันก่อน
-      item.mods.push(hidden(g, { min, lich }));
+      item.mods.push(hidden(g, { min, lich, odd: mods?.odd }));
       break;
     }
+    default: doPlus(op, item, pool, mods, rng, change);
   }
   return true;
 }
@@ -246,7 +268,7 @@ export function goalError(goal, pool) {
   const fams = goal.map((g) => every(pool).find((f) => f.id === g.id));
   if (fams.filter((f) => f?.d).length > 1) return "goalDes";
   if (fams.some((f, i) => !f || !f.open.some((o) => o.tier <= goal[i].tier))) return "goalIlvl";
-  if (fams.filter((f) => f.g === "p").length > 3 || fams.filter((f) => f.g === "s").length > 3) return "goalSide";
+  if (["p", "s"].some((g) => fams.filter((f) => f.g === g).length > (pool.cap || 3))) return "goalSide";
   for (let i = 0; i < fams.length; i++) for (let j = 0; j < i; j++) if (fams[i].x.some((x) => fams[j].x.includes(x))) return "goalClash";
   return null;
 }
@@ -263,7 +285,7 @@ function exaltOmen(item, goal) {
 const fill = (use, ok, item, goal, lv, omen, two) => {
   while (!ok()) {
     const side = omen ? exaltOmen(item, goal) : [], g = side.length ? (side[0].includes("Sinistral") ? "p" : "s") : null;
-    const free = g ? 3 - count(item, g) : 6 - item.mods.length;
+    const free = g ? limit(item, g) - count(item, g) : limit(item, "p") + limit(item, "s") - item.mods.length;
     if (!use(pre[lv] + "Exalted Orb", two && free > 1 ? [...side, "Omen of Greater Exaltation"] : side)) return false;
   }
   return true;
@@ -336,9 +358,9 @@ export function methodsFor(goal, pool, essences = [], priceOf = () => 0) {
   const fam = (g) => every(pool).find((f) => f.id === g.id), odds = (g) => fam(g).open.filter((o) => o.tier <= g.tier).length / fam(g).open.length;
   const only = goal.find((g) => fam(g)?.d), mine = only || (goal.length > 1 && fam(goal[0]) ? goal.toSorted((a, b) => odds(a) - odds(b))[0] : null), bones = [];
   if (pool.kind && mine) {
-    const want = { x: fam(mine).x, h: pool.kind === "Rib" ? null : fam(mine).h };
-    for (const kind of ["bone", "boneE", "boneL"]) for (const lv of goal.length > 1 ? [0, 1] : [0]) for (const b of only ? ["Preserved"] : ["Preserved", "Ancient"]) {
-      const name = `${b} ${pool.kind}`;
+    const want = { x: fam(mine).x, h: ["Rib", "Cranium"].includes(pool.kind) ? null : fam(mine).h };
+    for (const kind of ["bone", "boneE", "boneL"]) for (const lv of goal.length > 1 ? [0, 1] : [0]) for (const b of only ? [fam(only).odd ? "Altered" : "Preserved"] : ["Preserved", "Ancient"]) {
+      const name = `${b} ${pool.kind}`; if (!BONES.some((x) => x.name === name)) continue;
       bones.push({ id: `${kind}${lv}${b}`, kind, lv, ess: name, play: (u, ok, i, gl) => desecrate(u, ok, i, gl, lv, name, gl.find((g) => g.id === mine.id), want, kind) });
     }
   }
@@ -366,7 +388,7 @@ export function simulate(method, pool, goal, priceOf, { runs = 1000, ms = 400, b
   const charge = (x) => { used[x] = (used[x] || 0) + 1; const p = priceOf(x); if (p == null) missing.add(x); else pay(p); };
   try {
     while (costs.length < runs) {
-      const item = newItem();
+      const item = newItem(pool);
       bases++; pay(baseCost);
       const ok = () => done(item, goal);
       const use = (name, omens = []) => {
@@ -397,7 +419,7 @@ export function simulate(method, pool, goal, priceOf, { runs = 1000, ms = 400, b
 // ---------- ของคราฟที่ตัวจำลองยังไม่รู้จัก ----------
 // base = คำอธิบายตอนที่เขียนกฎไว้ (js/craftbase.js)
 export function unknownItems(items, base, priced = [], essences = []) {
-  const known = new Set([...[...ORBS, ...OMENS, ...BONES].map((o) => o.name), ...essences, ...Object.keys(items).filter((n) => catalystTags(items[n]))]);
+  const known = new Set([...[...ORBS, ...OMENS, ...BONES, ...PLUS].map((o) => o.name), ...essences, ...Object.keys(items).filter((n) => catalystTags(items[n]))]);
   return {
     fresh: [...new Set([...Object.keys(items), ...priced])].filter((n) => !(n in base)).sort(),
     changed: Object.keys(items).filter((n) => known.has(n) && n in base && items[n] !== base[n]),

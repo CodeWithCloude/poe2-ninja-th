@@ -34,13 +34,22 @@ def _load(name):
 
 
 # แท็กภายในที่เกมไม่ได้โชว์เป็นชนิดของ mod
+MAYBE = {"corrupt", "blood"}       # ของเฉพาะลีก อาจถูกตัดออกจากเกม ไม่ใช่ข้อมูลเสีย
 HIDDEN = {"has_attack_mod", "flat_life_regen", "dot_multi", "drop"}
 
 
 def compact(raw_mods, raw_items):
-    mods = []
-    for v in raw_mods.values():
-        if v.get("domain") not in ("item", "desecrated") or v.get("generation_type") not in ("prefix", "suffix") or v.get("is_essence_only"):
+    mods, corrupt, blood = [], [], []
+    for n, v in raw_mods.items():
+        spawn = [[w["tag"], w["weight"]] for w in v.get("spawn_weights", [])]
+        if v.get("text") and v.get("domain") in ("item", "misc", "conquerors") and any(w > 0 for _, w in spawn):
+            row = {"t": clean(v["text"]), "x": v.get("groups") or [v.get("type")], "w": spawn}
+            if v["generation_type"] == "corrupted":      # Enchant จาก Vaal Orb; u = ค่าหลังใช้ Orb of Sacrifice, j = ของจิวเวล
+                up = (raw_mods.get(n.replace("Corruption", "CorruptionUpgrade", 1)) or {}).get("text")
+                corrupt.append({**row, **({"u": clean(up)} if up else {}), **({"j": 1} if v["domain"] == "misc" else {})})
+            elif v["domain"] == "conquerors" and v["generation_type"] == "suffix":      # Bloodforged จาก Bloodmark
+                blood.append({**row, "f": v.get("type") or n, "g": "s", "l": v.get("required_level", 0), "k": []})
+        if v.get("domain") not in ("item", "desecrated", "misc") or v.get("generation_type") not in ("prefix", "suffix") or v.get("is_essence_only"):
             continue
         if any(w["weight"] > 0 for w in v.get("spawn_weights", [])):
             tags = v.get("implicit_tags") or []
@@ -55,19 +64,20 @@ def compact(raw_mods, raw_items):
         if v.get("release_state") != "released":
             continue
         name, desc = v.get("name"), clean((v.get("properties") or {}).get("description"))
-        if v.get("domain") == "item" and v["item_class"] not in SKIP_CLASS and "not_for_sale" not in v["tags"] and name and "DNT" not in name:
+        jewel = v.get("item_class") == "Jewel"
+        if (jewel or v.get("domain") == "item" and v["item_class"] not in SKIP_CLASS and "not_for_sale" not in v["tags"]) and name and "DNT" not in name:
             bases.setdefault(name, {"n": name, "c": v["item_class"], "t": v["tags"], "l": v.get("drop_level", 0),
-                                    "i": [clean(raw_mods[i].get("text")) for i in v.get("implicits", []) if i in raw_mods]})
+                                    "i": [clean(raw_mods[i].get("text")) for i in v.get("implicits", []) if (raw_mods.get(i) or {}).get("text")]})
         # ของที่แก้ mod บนไอเทมได้: ใช้บอกว่ามีของคราฟใหม่หรือกฎเปลี่ยน
         if v.get("item_class") in ("StackableCurrency", "Omen") and name and re.search(r"modif|Exalted|Chaos Orb|Essence|Desecrat|Sanctif", desc, re.I):
             items[name] = " ".join(desc.split())
-    return {"bases": sorted(bases.values(), key=lambda b: (b["c"], b["l"], b["n"])), "mods": mods, "items": items}
+    return {"bases": sorted(bases.values(), key=lambda b: (b["c"], b["l"], b["n"])), "mods": mods, "corrupt": corrupt, "blood": blood, "items": items}
 
 
 class GameData:
     """fmt = เลขรูปแบบไฟล์ย่อ เปลี่ยนโครงสร้างแล้วต้องเพิ่ม"""
 
-    def __init__(self, folder, name="craft", fmt=3, sources=("mods.min.json", "base_items.min.json"), build=compact):
+    def __init__(self, folder, name="craft", fmt=4, sources=("mods.min.json", "base_items.min.json"), build=compact):
         self.file, self.fmt, self.sources, self.build = Path(folder) / f"{name}.json", fmt, sources, build
         self.lock = threading.Lock()
         self.data, self.checked = None, 0
@@ -88,7 +98,7 @@ class GameData:
                 if self.data is None or self.data["stamp"] != new:
                     with ThreadPoolExecutor(4) as ex:
                         d = self.build(*ex.map(_load, self.sources))
-                    if not all(d.values()):
+                    if not all(v for k, v in d.items() if k not in MAYBE):
                         raise ValueError("ข้อมูลเกมว่างเปล่า รูปแบบอาจเปลี่ยน")
                     self.data = {"stamp": new, **d}
                     self.file.parent.mkdir(parents=True, exist_ok=True)

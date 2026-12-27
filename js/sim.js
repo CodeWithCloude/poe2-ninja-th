@@ -2,33 +2,36 @@
 import { $, S, api, esc, num, price, store } from "./core.js";
 import { gt, hay } from "./gametext.js";
 import { t } from "./i18n.js";
-import { BONES, OMENS, ORBS, apply, canUse, catalystTags, count, essencesFor, fullPool, goalError, makePool, methodsFor, modText, newItem, omenFor, reroll, reveal, simulate, take, unknownItems } from "./craft.js";
+import { BONES, OMENS, ORBS, apply, canUse, catalystTags, count, essencesFor, every, fullPool, goalError, makePool, methodsFor, modText, newItem, omenFor, reroll, reveal, simulate, take, unknownItems } from "./craft.js";
 import { BASELINE } from "./craftbase.js";
+import { PLUS, foreseen, markable, marked, plusFor, putMark, reforge } from "./craftplus.js";
 import { ESSENCES } from "./essences.js";
-import { modList } from "./modlist.js";
+import { LIQUIDS } from "./liquids.js";
+import { LORD, modList } from "./modlist.js";
+import { boosted, outcomes } from "./outcome.js";
 
 const st = { cls: "Ring", base: "Sapphire Ring", ilvl: 82, mode: "play", goal: [], baseCost: 0, ...store.get("sim", {}) };
-const CATS = ["Currency", "Ritual", "Essences", "Abyss", "Breach"];    // หมวดที่ใช้หาราคา Orb / Omen / กระดูก / Catalyst
 // Omen จัดกลุ่มตามของที่มันไปเปลี่ยนผล
-const GROUPS = [["exalt", "omExalt"], ["chaos", "omChaos"], ["annul", "omAnnul"], ["bone", "omBone"], ["essenceP", "omEss"], ["divine", "omDivine"], ["regal", "omRegal"], ["alchemy", "omAlch"]];
+const GROUPS = [["exalt", "omExalt"], ["chaos", "omChaos"], ["annul", "omAnnul"], ["bone", "omBone"], ["essenceP", "omEss"], ["divine", "omDivine"], ["regal", "omRegal"], ["alchemy", "omAlch"], ["vaal", "omVaal"]];
+const GUARANTEED = { ...ESSENCES, ...LIQUIDS };
 const NEWCATS = ["Currency", "Ritual", "Essences"];        // หมวดที่เฝ้าดูของคราฟใหม่
 const CLASS_EN = { Warstaff: "Quarterstaff", TowerShield: "Tower Shield", CrestShield: "Crest Shield" };
-let root, D = null, pool = [], essences = [], essPick = "", catPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, q = "", all = false, prices = new Map(), icons = new Map();
+let root, D = null, pool = [], essences = [], essPick = "", catPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, bloods = 0, q = "", all = false, peek = "", sight = null, prices = new Map(), icons = new Map();
 
 const save = () => store.set("sim", st);
 const priceOf = (n) => prices.get(n) ?? null;
 const line = (s) => gt(s).split("\n").join(", ");
-const fresh = () => { item = newItem(); item.imp = D.bases.find((b) => b.n === st.base).i.some((x) => /\(-?[\d.]+-/.test(x)) ? D.bases.find((b) => b.n === st.base).i.map(() => Math.random()) : null; used = {}; spent = 0; undo = []; };
+const fresh = () => { item = newItem(pool); sight = null; item.imp = D.bases.find((b) => b.n === st.base).i.some((x) => /\(-?[\d.]+-/.test(x)) ? D.bases.find((b) => b.n === st.base).i.map(() => Math.random()) : null; used = {}; spent = 0; undo = []; };
 function loadPrices() {
-  const l = S.items.filter((i) => CATS.includes(i.cat));
+  const l = S.items.filter((i) => i.cnt == null);      // ทุกหมวดที่แลกในหน้าค้าเงินตรา ไม่รวม Unique
   prices = new Map(l.map((i) => [i.n, i.v])); icons = new Map(l.map((i) => [i.n, i.img]));
 }
-const famOf = (id) => pool.find((f) => f.id === id) || pool.des.find((f) => f.id === id);
+const famOf = (id) => every(pool).find((f) => f.id === id);
 function setBase(name) {
   const b = D.bases.find((x) => x.n === name); if (!b) return false;
   st.base = b.n; st.cls = b.c;
-  pool = fullPool(D.mods, b, st.ilvl);
-  essences = essencesFor(b.c, pool, ESSENCES, D.items);
+  pool = fullPool(D.mods, b, st.ilvl, D); bloods = fullPool([], b, 100, D).blood.length;
+  essences = essencesFor(b.c, pool, GUARANTEED, D.items, b.n);
   st.goal = st.goal.filter((g) => famOf(g.id));
   fresh(); res = null; job++; save();
   return true;
@@ -47,13 +50,13 @@ export async function render(el) {
   D = d; loadPrices();
   if (reset && !setBase(st.base)) setBase(D.bases[0].n);
   if (pending) { st.ilvl = pending.ilvl; st.goal = []; setBase(pending.base); st.goal = pending.goal.filter((g) => famOf(g.id)); st.mode = "plan"; pending = null; save(); }
-  const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n), Object.keys(ESSENCES));
+  const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n), Object.keys(GUARANTEED));
   const traded = new Set(S.items.map((i) => i.n));
   const list = (l) => esc(l.map(gt).join(", "));
   el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
     <div class="tools" id="setup"></div><div class="modes" role="group"><button data-mode="mods">${t("simMods")}</button><button data-mode="play">${t("simPlay")}</button><button data-mode="plan">${t("simPlan")}</button></div><div id="sim"></div>
     <p class="dim small">${t("simOdds")}</p><p class="dim small">${t("simData", esc(D.stamp.patch), new Date(D.stamp.date * 1000).toLocaleDateString(document.documentElement.lang === "th" ? "th-TH" : "en-GB"))}</p>
-    <details class="small dim"><summary>${t("simNot")}</summary><p>${list(u.unsupported.filter((n) => traded.has(n)))}</p></details>`;
+    <details class="small dim"><summary>${t("simNot")}</summary>${unknown(u.unsupported.filter((n) => traded.has(n)))}</details>`;
   setup();
   $(".modes", el).onclick = (e) => { const b = e.target.closest("button"); if (b) { st.mode = b.dataset.mode; save(); body(); } };
   $("#sim", el).onclick = onClick;
@@ -63,6 +66,11 @@ export async function render(el) {
   body();
 }
 
+// ของที่ยังจำลองไม่ได้: รวมชิ้นที่ผลเหมือนกัน บอกว่ามันทำอะไรตามคำอธิบายในเกม
+function unknown(names) {
+  const by = new Map(); for (const n of names) by.set(D.items[n], [...(by.get(D.items[n]) || []), n]);
+  return `<table class="unk"><tbody>${[...by].map(([d, l]) => `<tr><td>${l.map((n) => `${esc(gt(n))} <span class="price">${priceOf(n) == null ? "" : price(priceOf(n))}</span>`).join("<br>")}</td><td>${esc(line(d))}</td></tr>`).join("")}</tbody></table>`;
+}
 function setup() {
   const cls = [...new Set(D.bases.map((b) => b.c))];
   const el = $("#setup", root);
@@ -83,66 +91,98 @@ function body() {
 }
 
 // ---------- mod ทั้งหมด ----------
-const mods = () => modList(fullPool(D.mods, D.bases.find((b) => b.n === st.base), 100), st.ilvl, essences, q, all);
+const mods = () => modList(fullPool(D.mods, D.bases.find((b) => b.n === st.base), 100, D), st.ilvl, essences, q, all);
 const modPage = () => `<div class="tools"><input type="search" id="modq" value="${esc(q)}" placeholder="${t("simFind")}" aria-label="${t("simFind")}"><button data-act="allmods">${t(all ? "modClose" : "modOpen")}</button></div><div id="modlist">${mods()}</div>`;
+
+// ---------- ออก mod อะไรได้บ้าง ----------
+const ask = (n) => `<button class="ask" data-peek="${esc(n)}" aria-expanded="${peek === n}" aria-label="${t("outWhat")}: ${esc(gt(n))}" title="${t("outWhat")}">?</button>`;
+const tierSpan = (l) => l.length > 1 ? `T${l[0].tier}–T${l.at(-1).tier}` : `T${l[0].tier}`;
+const pct = (p) => `≈${num(p * 100)}%`;
+function peekBox() {
+  const cat = D.items[peek] && catalystTags(D.items[peek], !!pool.cap), o = [...ORBS, ...OMENS, ...BONES, ...PLUS, ...essences].find((x) => x.name === peek); if (!cat && !o) return "";
+  const head = `<header><b>${esc(gt(peek))}</b><button class="ghost" data-peek="${esc(peek)}" aria-label="${t("findClose")}">✕</button></header>${D.items[peek] ? `<p class="small">${esc(line(D.items[peek]))}</p>` : ""}`;
+  const mod = (r) => `<div class="mod ${r.only ? "des" : ""}"><span class="m">${esc(line(r.tiers[0].m.t))}</span> <small class="dim">${[r.f.h ? LORD[r.f.h] : r.f.odd ? "Otherworldly" : "", r.only ? "" : tierSpan(r.tiers), r.p == null ? "" : pct(r.p)].filter(Boolean).join(" · ")}</small></div>`;
+  const cols = (rows, f) => `<div class="two">${["p", "s"].map((g) => { const l = rows.filter((r) => r.g === g); return l.length ? `<div><h4>${g === "p" ? "Prefix" : "Suffix"}</h4>${f(l)}</div>` : ""; }).join("")}</div>`;
+  if (cat) { const l = boosted(D.items[peek], pool); return `<div class="peek">${head}<p class="small dim">${t("outCat", l.length)}</p>${cols(l.map((f) => ({ f, g: f.g, tiers: f.open })), (x) => x.map(mod).join(""))}</div>`; }
+  const r = outcomes(o, item, pool, [...omens]), bone = r.op === "bone";
+  const gone = r.lose.length ? `<h4>${t(r.op === "fracture" ? "outLock" : "outLose")}</h4>${r.lose.map((x) => `<div class="mod"><span class="m">${x.m.hid ? t("simHid") : esc(line(modText(x.m)))}</span> <small class="dim">${pct(x.p)}</small></div>`).join("")}` : "";
+  const side = (l) => { const a = l.filter((x) => x.only), b = l.filter((x) => !x.only); return `${a.length ? `<p class="small dim">${t("outSure")}</p>${a.map(mod).join("")}` : ""}${b.length ? a.length ? `<details><summary class="small dim">${t("outRest", b.length)}</summary>${b.map(mod).join("")}</details>` : b.map(mod).join("") : ""}`; };
+  const add = r.add.length ? `<p class="small dim">${t(r.own ? "outOwn" : "outNew")} · ${t(bone ? "outBone" : r.op === "mark" ? "outMark" : "outChance")}${o.odd ? ` · ${t("outOdd")}` : ""}</p>${o.same && !r.own ? `<p class="small warn">${t("outSame")}</p>` : ""}${cols(r.add, side)}` : "";
+  const txt = (x) => esc(line(x.m ? modText(x.m) : x.t)), ups = r.ups.length ? `<h4>${t("outUps")}</h4>${r.ups.map((x) => `<div class="mod"><span class="dim">${txt(x.from)}</span> → <span class="m">${txt(x.to)}</span>${x.p == null ? "" : ` <small class="dim">${pct(x.p)}</small>`}</div>`).join("")}` : "";
+  const odds = r.odds.length ? `<h4>${t("outOdds")}</h4>${r.odds.filter(([, p]) => p > 0).map(([k, p]) => `<div class="mod">${t("vaal_" + k)} <small class="dim">${pct(p)}</small></div>`).join("")}${r.ench.length ? `<h4>${t("outEnch")}</h4>${r.ench.map((x) => `<div class="mod"><span class="m">${esc(line(x.e.t))}</span> <small class="dim">${pct(x.p)}</small></div>`).join("")}` : ""}` : "";
+  const none = r.op.startsWith("essence") && !r.own && item.mods.some((m) => m.crafted) ? t("outCrafted") : r.op === "lock" ? t("outLockNote") : r.op === "flux" && !ups ? t("outFlux") : r.op === "mark" && o.up && !ups ? t("outUpNone") : r.op === "divine" ? t("outRoll") : ["annul", "fracture", "essenceP"].includes(r.op) && !gone ? t("outNoLose") : !gone && !add && !ups && !odds ? t("outNone") : "";
+  return `<div class="peek">${head}${none ? `<p class="small dim">${none}</p>` : ""}${odds}${ups}${gone}${add}</div>`;
+}
+const withPeek = (names, html) => html + (names.includes(peek) ? peekBox() : "");
 
 // ---------- กดคราฟเอง ----------
 function itemTip() {
   const b = D.bases.find((x) => x.n === st.base), R = { n: "c", m: "m", r: "r" }[item.rarity];
   const mods = item.mods.toSorted((a, c) => a.fam.g.localeCompare(c.fam.g)), side = (m) => m.fam.g === "p" ? "Prefix" : "Suffix";
-  const one = (m) => m.hid ? `<li class="des"><span class="dim small">${side(m)}</span> ${t("simHid")} ${item.offer ? "" : `<button data-open="${item.mods.indexOf(m)}">${t("simOpen")}</button>`}</li>`
-    : `<li class="${m.des ? "des" : ""}"><span class="dim small">${side(m)} T${m.tier}</span> ${esc(line(modText(m)))}${m.locked ? ` <b class="warn small">${t("simLocked")}</b>` : ""}</li>`;
-  return `<div class="tip ${R}"><header>${esc(gt(b.n))}</header>${b.i.length ? `<ul class="impl">${b.i.map((x, i) => `<li>${esc(line(item.imp ? modText({ m: { t: x }, roll: item.imp[i] }) : x))}</li>`).join("")}</ul>` : ""}
+  const one = (m) => m.mark && !m.mark.up ? `<li class="mark"><span class="dim small">${side(m)}</span> ${t(m.mark.blood ? "markBlood" : m.mark.min >= 50 ? "markPerfect" : m.mark.min ? "markGreater" : "markPlain")}</li>` : m.hid ? `<li class="des"><span class="dim small">${side(m)}</span> ${t("simHid")} ${item.offer ? "" : `<button data-open="${item.mods.indexOf(m)}">${t("simOpen")}</button>`}</li>`
+    : `<li class="${m.des ? "des" : ""}"><span class="dim small">${side(m)} T${m.tier}</span> ${esc(line(modText(m)))}${m.crafted ? ` <span class="dim small">Crafted</span>` : ""}${m.locked ? ` <b class="warn small">${t("simLocked")}</b>` : ""}${m.mark ? ` <b class="warn small">${t("markUp")}</b>` : ""}</li>`;
+  return `<div class="tip ${R}"><header>${esc(gt(b.n))}</header>${item.ench ? `<ul class="impl ench">${item.ench.map((e) => `<li>${esc(line(modText({ m: { t: e.t }, roll: e.roll })))}</li>`).join("")}</ul>` : ""}${b.i.length ? `<ul class="impl">${b.i.map((x, i) => `<li>${esc(line(item.imp ? modText({ m: { t: x }, roll: item.imp[i] }) : x))}</li>`).join("")}</ul>` : ""}
     <ul class="made">${mods.map(one).join("") || `<li class="dim">${t("simEmpty")}</li>`}</ul>
-    <small class="dim">Prefix ${count(item, "p")} · Suffix ${count(item, "s")}${item.q ? ` · ${esc(gt(item.q.n))} 20%` : ""}</small>${item.dead ? `<p class="warn small">${t(item.dead === "sanct" ? "simSanct" : "simCorrupt")}</p>` : ""}</div>${offer()}`;
+    <small class="dim">Prefix ${count(item, "p")} · Suffix ${count(item, "s")}${item.q ? ` · ${esc(gt(item.q.n))} 20%` : ""}</small>${item.sock ? ` · ${t("vaal_socket")}` : ""}${item.dead ? `<p class="warn small">${item.vaal && item.dead !== "gone" && !item.twice ? `${t("vaal_" + item.vaal)} · ` : ""}${t({ sanct: "simSanct", gone: "simGone" }[item.dead] || "simCorrupt")}</p>` : ""}${item.fore != null ? `<p class="small up">${t("foreOn")}</p>` : ""}</div>${offer()}${choose()}`;
 }
 // เลือก mod 1 ใน 3 หลังเปิด
 const offer = () => item.offer ? `<div class="offer"><b>${t("simChoose")}</b>${item.offer.list.map((m, i) => `<button class="fam" data-take="${i}"><small class="dim">${m.fam.d ? t("simOnly") : `T${m.tier}`}</small> ${esc(line(modText(m)))}</button>`).join("")}${item.offer.again ? `<button data-act="reroll">${t("simReroll")}</button>` : ""}</div>` : "";
+// เลือก mod ที่จะทำเครื่องหมาย / กด Reforge / ดูผลล่วงหน้าของ Hinekora's Lock
+const choose = () => item.pick ? `<div class="offer"><b>${t("markChoose")}</b>${markable(item, item.pick).map((m) => `<button class="fam" data-mark="${item.mods.indexOf(m)}"><small class="dim">${m.fam.g === "p" ? "Prefix" : "Suffix"} T${m.tier}</small> ${esc(line(modText(m)))}</button>`).join("")}</div>`
+  : marked(item).length ? `<p><button class="main" data-act="reforge">${t("markGo", marked(item).length)}</button> <span class="small dim">${t("markMore")}</span></p>`
+  : sight ? `<div class="offer"><b>${t("foreSee", esc(gt(sight.name)))}</b><ul class="made">${sight.item.mods.map((m) => `<li>${m.hid ? t("simHid") : esc(line(modText(m)))}</li>`).join("")}</ul>${sight.item.dead ? `<p class="warn small">${sight.item.ench ? sight.item.ench.map((e) => esc(line(modText({ m: { t: e.t }, roll: e.roll })))).join(", ") : ""} ${t({ gone: "simGone" }[sight.item.dead] || "simCorrupt")}</p>` : ""}<button data-act="foreYes">${t("foreYes")}</button> <button data-act="foreNo">${t("foreNo")}</button></div>` : "";
 function omenBox() {
-  const mine = OMENS.filter((o) => (o.op !== "essenceP" || essences.some((e) => e.op === "essenceP")) && !(o.lich && pool.kind === "Rib") && !(o.cat && !["Ring", "Amulet"].includes(st.cls)));
-  const row = (o) => `<label title="${esc(gt(D.items[o.name] || ""))}"><input type="checkbox" data-omen="${esc(o.name)}" ${omens.has(o.name) ? "checked" : ""}>${icons.get(o.name) ? `<img src="${esc(icons.get(o.name))}" alt="">` : ""}<span>${esc(gt(o.name).replace(/^(Omen of (the )?|ลางบอกเหตุ(แห่ง)?)/, ""))}<small>${t("om_" + omKey(o))} · ${priceOf(o.name) == null ? t("simNoPrice") : price(priceOf(o.name))}</small></span></label>`;
-  const box = (l) => GROUPS.map(([op, key]) => { const g = l.filter((o) => (o.op === "reveal" ? "bone" : o.op) === op); return g.length ? `<h4>${t(key)}</h4><div class="omens">${g.map(row).join("")}</div>` : ""; }).join("");
+  const mine = OMENS.filter((o) => (o.op !== "essenceP" || essences.some((e) => e.op === "essenceP")) && !(o.lich && ["Rib", "Cranium"].includes(pool.kind)) && !(o.cat && !pool.cap && !["Ring", "Amulet"].includes(st.cls)));
+  const row = (o) => `<div class="cell"><label title="${esc(gt(D.items[o.name] || ""))}"><input type="checkbox" data-omen="${esc(o.name)}" ${omens.has(o.name) ? "checked" : ""}>${icons.get(o.name) ? `<img src="${esc(icons.get(o.name))}" alt="">` : ""}<span>${esc(gt(o.name).replace(/^(Omen of (the )?|ลางบอกเหตุ(แห่ง)?)/, ""))}<small>${t("om_" + omKey(o), LORD[o.lich])} · ${priceOf(o.name) == null ? t("simNoPrice") : price(priceOf(o.name))}</small></span></label>${ask(o.name)}</div>`;
+  const box = (l) => GROUPS.map(([op, key]) => { const g = l.filter((o) => (o.op === "reveal" ? "bone" : o.op) === op); return g.length ? withPeek(g.map((o) => o.name), `<h4>${t(key)}</h4><div class="omens">${g.map(row).join("")}</div>`) : ""; }).join("");
   const sold = mine.filter((o) => priceOf(o.name) != null), rest = mine.filter((o) => priceOf(o.name) == null);
-  return `<h3 id="omens">Omen</h3><p class="dim small">${t("simOmenNote")}</p>${box(sold)}${rest.length ? `<details ${rest.some((o) => omens.has(o.name)) ? "open" : ""}><summary class="dim small">${t("simOmenOld", rest.length)}</summary>${box(rest)}</details>` : ""}`;
+  return `<h3 id="omens">Omen</h3><p class="dim small">${t("simOmenNote")}</p>${box(sold)}${rest.length ? `<details ${rest.some((o) => omens.has(o.name) || o.name === peek) ? "open" : ""}><summary class="dim small">${t("simOmenOld", rest.length)}</summary>${box(rest)}</details>` : ""}`;
 }
 // สรุปผลสั้น ๆ ของ Omen
-const omKey = (o) => o.lich ? "lich" : ["twice", "lowest", "same", "cat", "light", "rot", "again", "bless", "sanct"].find((k) => o[k]) || (["chaos", "annul", "essenceP"].includes(o.op) ? "del" : o.op === "alchemy" ? "max" : "add") + o.side;
+const omKey = (o) => o.lich ? "lich" : ["twice", "lowest", "same", "cat", "light", "rot", "again", "bless", "sanct", "change"].find((k) => o[k]) || (["chaos", "annul", "essenceP"].includes(o.op) ? "del" : o.op === "alchemy" ? "max" : "add") + o.side;
 function play() {
   const btn = (o) => {
     const ok = canUse(o.op, item, pool, omenFor(o.op, [...omens]), o), p = priceOf(o.name);
-    return `<button class="orbtn" data-orb="${esc(o.name)}" ${ok ? "" : "disabled"} title="${esc(gt(D.items[o.name] || o.name))}">${icons.get(o.name) ? `<img src="${esc(icons.get(o.name))}" alt="">` : ""}<span>${esc(gt(o.name))}<small>${p == null ? t("simNoPrice") : price(p)}</small></span></button>`;
+    return `<div class="cell"><button class="orbtn" data-orb="${esc(o.name)}" ${ok ? "" : "disabled"} title="${esc(gt(D.items[o.name] || o.name))}">${icons.get(o.name) ? `<img src="${esc(icons.get(o.name))}" alt="">` : ""}<span>${esc(gt(o.name))}<small>${p == null ? t("simNoPrice") : price(p)}</small></span></button>${ask(o.name)}</div>`;
   };
-  const ess = essences.find((e) => e.name === essPick) || essences[0], eo = ess && omenFor(ess.op, [...omens]);
-  const cats = ["Ring", "Amulet"].includes(st.cls) ? Object.keys(D.items).filter((n) => catalystTags(D.items[n])) : [];
+  const ess = essences.find((e) => e.name === essPick) || essences[0], eo = ess && (ess.alloy ? [] : omenFor(ess.op, [...omens])), bones = BONES.filter((b) => b.kind === pool.kind);
+  const cats = ["Ring", "Amulet", "Jewel"].includes(st.cls) ? Object.keys(D.items).filter((n) => catalystTags(D.items[n], st.cls === "Jewel")) : [], plus = plusFor(st.cls).filter((o) => !(o.blood && !bloods));
+  const plusBox = (key, ops) => { const l = plus.filter((o) => ops.includes(o.op)); return l.length ? `<h3>${t(key)}</h3><p class="dim small">${t(key + "Note")}</p>${withPeek(l.map((o) => o.name), `<div class="orbs">${l.map(btn).join("")}</div>`)}` : ""; };
   return `<div class="two sim"><div>${itemTip()}
       <p><button data-act="undo" ${undo.length ? "" : "disabled"}>${t("simUndo")}</button> <button data-act="reset">${t("simReset")}</button></p>
       <div class="dim">${t("simSpent")}</div><div class="total">${price(spent)}</div>
       <p class="small dim">${Object.entries(used).map(([n, c]) => `${esc(gt(n))} ×${c}`).join(", ")}</p>
       ${Object.keys(used).some((n) => priceOf(n) == null) ? `<p class="small warn">${t("simUnpriced", esc(Object.keys(used).filter((n) => priceOf(n) == null).map(gt).join(", ")))}</p>` : ""}</div>
-    <div><p class="tools"><button data-act="omens">${t("simToOmen")}</button> <span class="small">${[...omens].map((n) => esc(gt(n))).join(", ")}</span></p><div class="orbs">${ORBS.map(btn).join("")}</div>
-      <h3>${t("simBone")}</h3><p class="dim small">${t("simBoneNote")}</p><div class="orbs">${BONES.filter((b) => b.kind === pool.kind).map(btn).join("")}</div>
-      ${cats.length ? `<h3>Catalyst</h3><p class="dim small">${t("simCatNote")}</p><div class="tools"><select id="cat" aria-label="Catalyst">${cats.map((n) => `<option value="${esc(n)}" ${n === catPick ? "selected" : ""}>${esc(gt(n))}</option>`).join("")}</select><button data-act="cat" ${item.dead || item.offer ? "disabled" : ""}>${t("simCat")}</button></div>` : ""}
-      ${ess ? `<h3>Essence</h3><div class="tools"><select id="ess" aria-label="Essence">${essences.map((e) => `<option value="${esc(e.name)}" ${e === ess ? "selected" : ""}>${esc(gt(e.name))}</option>`).join("")}</select>
-        <button data-ess="${esc(ess.name)}" ${canUse(ess.op, item, pool, eo, ess.mods) ? "" : "disabled"}>${t("simUse")} ${priceOf(ess.name) == null ? `<small>${t("simNoPrice")}</small>` : price(priceOf(ess.name))}</button></div>
+    <div><p class="tools"><button data-act="omens">${t("simToOmen")}</button> <span class="small">${[...omens].map((n) => esc(gt(n))).join(", ")}</span></p><p class="dim small">${t("outTip")}</p>${withPeek(ORBS.map((o) => o.name), `<div class="orbs">${ORBS.map(btn).join("")}</div>`)}
+      <h3>${t("simBone")}</h3><p class="dim small">${t("simBoneNote")}</p>${withPeek(bones.map((b) => b.name), `<div class="orbs">${bones.map(btn).join("")}</div>`)}
+      ${cats.length ? `<h3>Catalyst</h3><p class="dim small">${t("simCatNote")}</p><div class="tools"><select id="cat" aria-label="Catalyst">${cats.map((n) => `<option value="${esc(n)}" ${n === catPick ? "selected" : ""}>${esc(gt(n))}</option>`).join("")}</select><button data-act="cat" ${item.dead || item.offer ? "disabled" : ""}>${t("simCat")}</button>${ask(cats.includes(catPick) ? catPick : cats[0])}</div>${withPeek(cats, "")}` : ""}
+      ${ess ? `<h3>${pool.cap ? "Liquid Emotion" : "Essence / Alloy"}</h3><div class="tools"><select id="ess" aria-label="Essence">${[["Essence", essences.filter((e) => !e.alloy)], ["Alloy", essences.filter((e) => e.alloy && !e.liquid)], ["Liquid Emotion", essences.filter((e) => e.liquid)]].filter(([, l]) => l.length).map(([k, l]) => `<optgroup label="${k}">${l.map((e) => `<option value="${esc(e.name)}" ${e === ess ? "selected" : ""}>${esc(gt(e.name))}</option>`).join("")}</optgroup>`).join("")}</select>
+        <button data-ess="${esc(ess.name)}" ${canUse(ess.op, item, pool, eo, ess.mods) ? "" : "disabled"}>${t("simUse")} ${priceOf(ess.name) == null ? `<small>${t("simNoPrice")}</small>` : price(priceOf(ess.name))}</button>${ask(ess.name)}</div>${withPeek(essences.map((e) => e.name), "")}
         <p class="small m">${ess.mods.map((m) => esc(line(m.m.t))).join(" / ")} <span class="dim">${t(ess.op === "essence" ? "simEssMagic" : "simEssRare")}</span></p>` : ""}
+      ${plusBox("plusForge", ["mark"])}${plusBox("plusFlux", ["flux"])}${plusBox("plusVaal", ["vaal", "arch", "sacrifice"])}${plusBox("plusLock", ["lock"])}
       ${omenBox()}</div></div>`;
 }
 function useOrb(name) {
-  const o = [...ORBS, ...BONES, ...essences].find((x) => x.name === name), om = omenFor(o.op, [...omens]);
-  act(() => apply(o.op, item, pool, { min: o.min || 0, omens: om, mods: o.op === "bone" ? o : o.mods }), [name], om);
+  const o = [...ORBS, ...BONES, ...PLUS, ...essences].find((x) => x.name === name), om = o.alloy ? [] : omenFor(o.op, [...omens]), opt = { min: o.min || 0, omens: om, mods: o.mods || o };
+  if (item.fore != null && o.op !== "mark") {            // เห็นผลก่อน แล้วค่อยตัดสินใจ; ผลเดิมเสมอจนกว่าไอเทมจะเปลี่ยน
+    const next = { ...item, mods: item.mods.map((m) => ({ ...m })), fore: null };
+    if (apply(o.op, next, pool, { ...opt, rng: foreseen(item.fore, name + om.map((x) => x.name)) })) sight = { name, item: next, om };
+    return;
+  }
+  act(() => apply(o.op, item, pool, opt), [name], om);
 }
 // ทำ 1 ขั้น: จำสถานะก่อนหน้าไว้ย้อนกลับ แล้วคิดค่าของกับ Omen ที่ถูกใช้
 function act(play, names, om) {
   const before = { item: { ...item, mods: item.mods.map((m) => ({ ...m })) }, used: { ...used }, spent, omens: new Set(omens) };
   if (!play()) return;
-  undo.push(before); if (undo.length > 100) undo.shift();
+  sight = null; undo.push(before); if (undo.length > 100) undo.shift();
   for (const n of [...names, ...om.map((x) => x.name)]) { used[n] = (used[n] || 0) + 1; spent += priceOf(n) || 0; }
   for (const x of om) omens.delete(x.name);
 }
 
 // ---------- หาวิธีที่ถูกสุด ----------
 const goalMods = () => st.goal.map((g) => ({ g, f: famOf(g.id) }));
-const fams = () => ["p", "s"].map((side) => `<div><h3>${side === "p" ? "Prefix" : "Suffix"}</h3>${[...pool, ...pool.des].filter((f) => f.g === side && hay(f.open[0].m.t).includes(q.toLowerCase()))
+const fams = () => ["p", "s"].map((side) => `<div><h3>${side === "p" ? "Prefix" : "Suffix"}</h3>${every(pool).filter((f) => f.g === side && hay(f.open[0].m.t).includes(q.toLowerCase()))
   .map((f) => `<button class="fam ${f.d ? "des" : ""}" data-fam="${esc(f.id)}" aria-pressed="${st.goal.some((g) => g.id === f.id)}">${esc(line(f.open[0].m.t))}${f.d ? ` <small class="dim">${t("simOnly")}</small>` : ""}</button>`).join("") || "–"}</div>`).join("");
 function plan() {
   return `<section><h3>${t("simGoal")}</h3>${st.goal.length ? `<table class="goal"><tbody>${goalMods().map(({ g, f }) => `<tr><td class="dim small">${f.g === "p" ? "Prefix" : "Suffix"}</td>
@@ -182,12 +222,17 @@ function onClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.act === "omens") { $("#omens", root).scrollIntoView({ block: "start" }); return; }
   if (b.dataset.act === "allmods") { all = !all; body(); return; }
-  if (b.dataset.orb || b.dataset.ess) useOrb(b.dataset.orb || b.dataset.ess);
+  if (b.dataset.peek) peek = peek === b.dataset.peek ? "" : b.dataset.peek;
+  else if (b.dataset.orb || b.dataset.ess) useOrb(b.dataset.orb || b.dataset.ess);
   else if (b.dataset.open) { const om = omenFor("reveal", [...omens]); act(() => reveal(item, +b.dataset.open, pool, { again: om.length > 0 }), [], om); }
   else if (b.dataset.take) act(() => { take(item, +b.dataset.take); return true; }, [], []);
+  else if (b.dataset.mark) act(() => putMark(item, +b.dataset.mark), [], []);
+  else if (b.dataset.act === "reforge") act(() => { item.fore = null; return reforge(item, pool); }, [], []);
+  else if (b.dataset.act === "foreYes") { const s = sight; act(() => { item = s.item; return true; }, [s.name], s.om); }
+  else if (b.dataset.act === "foreNo") sight = null;
   else if (b.dataset.act === "reroll") act(() => reroll(item, pool), [], []);
   else if (b.dataset.act === "cat") { const n = $("#cat", root).value; act(() => { item.q = { n, k: catalystTags(D.items[n]) }; return true; }, [], []); }
-  else if (b.dataset.act === "undo") ({ item, used, spent, omens } = undo.pop());
+  else if (b.dataset.act === "undo") { ({ item, used, spent, omens } = undo.pop()); sight = null; }
   else if (b.dataset.act === "reset") fresh();
   else if (b.dataset.act === "run") { run(); return; }
   else if (b.dataset.fam) {
@@ -200,8 +245,8 @@ function onClick(e) {
 function onChange(e) {
   const d = e.target.dataset;
   if (d.omen) { if (e.target.checked) omens.add(d.omen); else omens.delete(d.omen); body(); }
-  else if (e.target.id === "cat") catPick = e.target.value;
-  else if (e.target.id === "ess") { essPick = e.target.value; body(); }
+  else if (e.target.id === "cat") { if (peek && catalystTags(D.items[peek])) peek = e.target.value; catPick = e.target.value; body(); }
+  else if (e.target.id === "ess") { if (essences.some((x) => x.name === peek)) peek = e.target.value; essPick = e.target.value; body(); }
   else if (d.goal) { st.goal.find((g) => g.id === d.goal).tier = +e.target.value; res = null; job++; save(); $("#res", root).innerHTML = ""; }
   else if (e.target.id === "bcost") { st.baseCost = Math.max(0, +e.target.value || 0); res = null; job++; save(); $("#res", root).innerHTML = ""; }
 }
