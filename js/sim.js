@@ -1,12 +1,14 @@
 // แท็บจำลองคราฟ: กดใช้ Orb เอง หรือให้จำลองหาวิธีที่ถูกสุด (กฎอยู่ใน craft.js)
-import { $, S, api, esc, num, price, store } from "./core.js";
-import { gt, hay } from "./gametext.js";
+import { $, S, api, esc, num, price, store, toast } from "./core.js";
+import { gt, hay, th } from "./gametext.js";
 import { t } from "./i18n.js";
-import { BONES, OMENS, ORBS, apply, canUse, catalystTags, count, essencesFor, every, fullPool, goalError, makePool, methodsFor, modText, newItem, omenFor, reroll, reveal, simulate, take, unknownItems } from "./craft.js";
+import { BONES, OMENS, ORBS, apply, canUse, catalystTags, count, essencesFor, every, fullPool, goalError, limit, makePool, methodsFor, modText, newItem, omenFor, reroll, reveal, simulate, take, unknownItems } from "./craft.js";
 import { BASELINE } from "./craftbase.js";
 import { PLUS, foreseen, markable, marked, plusFor, putMark, reforge } from "./craftplus.js";
 import { ESSENCES } from "./essences.js";
 import { LIQUIDS } from "./liquids.js";
+import { canAdd, addList, editor } from "./itemedit.js";
+import { allFams, identify, pack, readItem, unpack } from "./itemtext.js";
 import { LORD, modList } from "./modlist.js";
 import { boosted, outcomes } from "./outcome.js";
 
@@ -16,7 +18,7 @@ const GROUPS = [["exalt", "omExalt"], ["chaos", "omChaos"], ["annul", "omAnnul"]
 const table = () => ({ ...D.extra, ...ESSENCES, ...LIQUIDS });      // extra = ของใหม่ที่เซิร์ฟเวอร์ดึงมาเอง (guaranteed.py)
 const NEWCATS = ["Currency", "Ritual", "Essences"];        // หมวดที่เฝ้าดูของคราฟใหม่
 const CLASS_EN = { Warstaff: "Quarterstaff", TowerShield: "Tower Shield", CrestShield: "Crest Shield" };
-let root, D = null, pool = [], essences = [], essPick = "", catPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, bloods = 0, q = "", all = false, peek = "", sight = null, prices = new Map(), icons = new Map();
+let root, D = null, pool = [], essences = [], essPick = "", catPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, bloods = 0, q = "", all = false, peek = "", sight = null, editing = false, edq = "", fams100 = [], incoming = null, prices = new Map(), icons = new Map();
 
 const save = () => store.set("sim", st);
 const priceOf = (n) => prices.get(n) ?? null;
@@ -37,6 +39,22 @@ function setBase(name) {
   return true;
 }
 
+// ทุก mod ที่ใส่เองได้บนฐานนี้ ทุกแหล่งและทุก Tier
+function allMods() {
+  const b = D.bases.find((x) => x.n === st.base);
+  if (fams100.base !== b.n) { const p = fullPool(D.mods, b, 100, D); fams100 = Object.assign(allFams(p, essencesFor(b.c, p, table(), D.items, b.n)), { base: b.n, pool: p }); }
+  return fams100;
+}
+// ให้ mod ชี้ชนิดเดียวกับ pool ที่ใช้สุ่ม (รู้ว่า Tier ไหนออกได้ที่ Item Level นี้)
+const link = (it) => { const by = new Map([...every(pool), ...(pool.tree || []), ...(pool.blood || [])].map((f) => [f.id, f])); for (const m of it.mods) m.fam = by.get(m.fam.id) || m.fam; return it; };
+const keep = () => { if (!item.offer && !item.pick && !item.mods.some((m) => m.hid || m.mark)) store.set("simItem", item.mods.length || item.rarity !== "n" ? pack(st.base, st.ilvl, item) : null); };
+function put(d) {
+  st.ilvl = Math.min(100, Math.max(1, Math.round(+d.ilvl) || 82)); if (!setBase(d.base)) return false;
+  item = link(unpack(d, allMods(), item)); return true;
+}
+// ไอเทมจาก Ctrl+C (แท็บแคปจอหรือหน้าต่างเล็ก)
+export const load = (d) => { incoming = d; };
+
 // เปิดจากแท็บวางแผน Build: ตั้งฐานกับเป้าให้พร้อมจำลอง
 export const preset = (p) => { pending = p; };
 
@@ -47,8 +65,9 @@ export async function render(el) {
   try { d = await api("craft"); } catch (e) { if (el.isConnected) el.innerHTML = `<p class="err">${esc(e.known ? e.message : t("offline"))}</p>`; return; }
   if (!el.isConnected) return;
   const reset = !D || D.stamp.date !== d.stamp.date || !pool.length || Object.keys(D.extra || {}).length !== Object.keys(d.extra || {}).length;
-  D = d; loadPrices();
-  if (reset && !setBase(st.base)) setBase(D.bases[0].n);
+  D = d; loadPrices(); if (reset) fams100 = [];
+  if (reset) { const old = store.get("simItem", null); if (!(old && old.base === st.base && old.ilvl === st.ilvl && put(old)) && !setBase(st.base)) setBase(D.bases[0].n); }
+  if (incoming) { const x = incoming; incoming = null; if (put(x)) { st.mode = "play"; editing = false; save(); } }
   if (pending) { st.ilvl = pending.ilvl; st.goal = []; setBase(pending.base); st.goal = pending.goal.filter((g) => famOf(g.id)); st.mode = "plan"; pending = null; save(); }
   const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n), Object.keys(table()));
   const traded = new Set(S.items.map((i) => i.n));
@@ -63,6 +82,8 @@ export async function render(el) {
   $("#sim", el).onclick = onClick;
   $("#sim", el).onchange = onChange;
   $("#sim", el).oninput = (e) => { if (e.target.id === "modq") { q = e.target.value; $("#modlist", root).innerHTML = mods(); }
+    else if (e.target.dataset.edroll) { const m = item.mods[+e.target.dataset.edroll]; m.roll = +e.target.value / 100; m.rolls = null; $(`[data-edtext="${e.target.dataset.edroll}"]`, root).textContent = line(modText(m)); }
+    else if (e.target.id === "edq") { edq = e.target.value; $("#edlist", root).innerHTML = addList(item, allMods(), edq); }
     else if (e.target.id === "mq") { q = e.target.value; $("#fams", root).innerHTML = fams(); } };
   body();
 }
@@ -87,6 +108,7 @@ function setup() {
 }
 
 function body() {
+  keep();
   for (const b of root.querySelectorAll(".modes button")) b.setAttribute("aria-pressed", b.dataset.mode === st.mode);
   $("#sim", root).innerHTML = st.mode === "mods" ? modPage() : st.mode === "play" ? play() : plan();
 }
@@ -150,11 +172,11 @@ function play() {
   const cats = ["Ring", "Amulet", "Jewel"].includes(st.cls) ? Object.keys(D.items).filter((n) => catalystTags(D.items[n], st.cls === "Jewel")) : [], plus = plusFor(st.cls).filter((o) => !(o.blood && !bloods));
   const plusBox = (key, ops) => { const l = plus.filter((o) => ops.includes(o.op)); return l.length ? `<h3>${t(key)}</h3><p class="dim small">${t(key + "Note")}</p>${withPeek(l.map((o) => o.name), `<div class="orbs">${l.map(btn).join("")}</div>`)}` : ""; };
   return `<div class="two sim"><div>${itemTip()}
-      <p><button data-act="undo" ${undo.length ? "" : "disabled"}>${t("simUndo")}</button> <button data-act="reset">${t("simReset")}</button></p>
+      <p><button data-act="edit" aria-pressed="${editing}">${t("edOpen")}</button> <button data-act="undo" ${undo.length ? "" : "disabled"}>${t("simUndo")}</button> <button data-act="reset">${t("simReset")}</button></p>
       <div class="dim">${t("simSpent")}</div><div class="total">${price(spent)}</div>
       <p class="small dim">${Object.entries(used).map(([n, c]) => `${esc(gt(n))} ×${c}`).join(", ")}</p>
       ${Object.keys(used).some((n) => priceOf(n) == null) ? `<p class="small warn">${t("simUnpriced", esc(Object.keys(used).filter((n) => priceOf(n) == null).map(gt).join(", ")))}</p>` : ""}</div>
-    <div><p class="tools"><button data-act="omens">${t("simToOmen")}</button> <span class="small">${[...omens].map((n) => esc(gt(n))).join(", ")}</span></p><p class="dim small">${t("outTip")}</p>${withPeek(ORBS.map((o) => o.name), `<div class="orbs">${ORBS.map(btn).join("")}</div>`)}
+    <div>${editing ? editor(item, allMods(), edq) : ""}<p class="tools"><button data-act="omens">${t("simToOmen")}</button> <span class="small">${[...omens].map((n) => esc(gt(n))).join(", ")}</span></p><p class="dim small">${t("outTip")}</p>${withPeek(ORBS.map((o) => o.name), `<div class="orbs">${ORBS.map(btn).join("")}</div>`)}
       <h3>${t("simBone")}</h3><p class="dim small">${t("simBoneNote")}</p>${withPeek(bones.map((b) => b.name), `<div class="orbs">${bones.map(btn).join("")}</div>`)}
       ${cats.length ? `<h3>Catalyst</h3><p class="dim small">${t("simCatNote")}</p><div class="tools"><select id="cat" aria-label="Catalyst">${cats.map((n) => `<option value="${esc(n)}" ${n === catPick ? "selected" : ""}>${esc(gt(n))}</option>`).join("")}</select><button data-act="cat" ${item.dead || item.offer ? "disabled" : ""}>${t("simCat")}</button>${ask(cats.includes(catPick) ? catPick : cats[0])}</div>${withPeek(cats, "")}` : ""}
       ${ess ? `<h3>${pool.cap ? "Liquid Emotion" : "Essence / Alloy"}</h3><div class="tools"><select id="ess" aria-label="Essence">${[["Essence", essences.filter((e) => !e.alloy)], ["Alloy", essences.filter((e) => e.alloy && !e.liquid)], ["Liquid Emotion", essences.filter((e) => e.liquid)]].filter(([, l]) => l.length).map(([k, l]) => `<optgroup label="${k}">${l.map((e) => `<option value="${esc(e.name)}" ${e === ess ? "selected" : ""}>${esc(gt(e.name))}</option>`).join("")}</optgroup>`).join("")}</select>
@@ -223,7 +245,10 @@ function onClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.act === "omens") { $("#omens", root).scrollIntoView({ block: "start" }); return; }
   if (b.dataset.act === "allmods") { all = !all; body(); return; }
-  if (b.dataset.peek) peek = peek === b.dataset.peek ? "" : b.dataset.peek;
+  if (b.dataset.act === "edit") editing = !editing;
+  else if (b.dataset.act === "edread") { readPaste(); return; }
+  else if (b.dataset.edadd || b.dataset.eddel || b.dataset.edrar) act(() => edit(b.dataset), [], []);
+  else if (b.dataset.peek) peek = peek === b.dataset.peek ? "" : b.dataset.peek;
   else if (b.dataset.orb || b.dataset.ess) useOrb(b.dataset.orb || b.dataset.ess);
   else if (b.dataset.open) { const om = omenFor("reveal", [...omens]); act(() => reveal(item, +b.dataset.open, pool, { again: om.length > 0 }), [], om); }
   else if (b.dataset.take) act(() => { take(item, +b.dataset.take); return true; }, [], []);
@@ -243,8 +268,34 @@ function onClick(e) {
   }
   const y = scrollY; body(); scrollTo(0, y);
 }
+// ---------- คัสตอมไอเทม ----------
+const clean = () => { delete item.dead; delete item.offer; delete item.pick; delete item.ench; delete item.vaal; delete item.sock; delete item.twice; item.fore = null; item.mods = item.mods.filter((m) => !m.hid && !m.mark); };      // แก้เอง = เริ่มนับสถานะใหม่
+function edit(d) {
+  clean();
+  if (d.edrar) { item.rarity = d.edrar; for (const g of ["p", "s"]) while (count(item, g) > limit(item, g)) item.mods.splice(item.mods.findLastIndex((m) => m.fam.g === g), 1); }
+  else if (d.eddel) item.mods.splice(+d.eddel, 1);
+  else {
+    const f = allMods().find((x) => x.id === d.edadd); if (!f) return false;
+    if (count(item, f.g) >= limit(item, f.g)) item.rarity = item.rarity === "n" ? "m" : "r";
+    if (!canAdd(item, f)) return false;
+    const k = Math.max(0, f.tiers.findIndex((m) => m.l <= st.ilvl)); item.mods.push({ fam: f, m: f.tiers[k], tier: k + 1, roll: 0.5, locked: false, ...(f.d ? { des: true } : {}) });
+  }
+  link(item); return true;
+}
+function readPaste() {
+  const r = readItem($("#edtext", root).value, D.bases, th), b = r && D.bases.find((x) => x.n === r.base); if (!r) { toast(t("edBad")); return; }
+  const before = undo; if (!setBase(b.n)) return; st.ilvl = r.ilvl || st.ilvl; setBase(b.n); undo = before;
+  const f = identify(r, allMods().pool, allMods(), b.i, th);
+  item = link({ ...item, rarity: r.rarity, ...(r.corrupted ? { dead: "corrupt" } : {}), mods: f.mods.map((m) => ({ fam: m.fam, m: m.m, tier: m.tier, roll: m.roll, rolls: m.rolls, locked: m.kind === "fractured", ...(m.kind === "crafted" ? { crafted: true } : {}), ...(m.fam.d ? { des: true } : {}) })) });
+  if (f.left.length) toast(`${t("itLeft", f.left.length)} ${f.left.join(" · ")}`);
+  const off = f.mods.filter((m) => m.off); if (off.length) toast(t("edOff", off.map((m) => m.text).join(" · ")));
+  undo = []; save(); setup(); body();
+}
 function onChange(e) {
   const d = e.target.dataset;
+  if (d.edtier) { act(() => { clean(); const m = item.mods[+d.edtier]; if (!m) return false; m.tier = +e.target.value; m.rolls = null; m.m = m.fam.tiers[m.tier - 1]; return true; }, [], []); body(); return; }
+  if (d.edlock) { act(() => { const m = item.mods[+d.edlock]; m.locked = e.target.checked; return true; }, [], []); body(); return; }
+  if (d.edroll) { keep(); $(".tip", root).outerHTML = itemTip(); return; }
   if (d.omen) { if (e.target.checked) omens.add(d.omen); else omens.delete(d.omen); body(); }
   else if (e.target.id === "cat") { if (peek && catalystTags(D.items[peek])) peek = e.target.value; catPick = e.target.value; body(); }
   else if (e.target.id === "ess") { if (essences.some((x) => x.name === peek)) peek = e.target.value; essPick = e.target.value; body(); }

@@ -28,6 +28,7 @@ import ninja  # noqa: E402
 import pob  # noqa: E402
 import rate  # noqa: E402
 import stack  # noqa: E402
+import trade  # noqa: E402
 import update  # noqa: E402
 
 
@@ -139,6 +140,15 @@ class Game(unittest.TestCase):
         p = [x for v in e for x in (v, v)]
         d = gametext.compact(*p, st("English", "[Minion|Minions] deal {0} [Empty|x]"), st("Thai", "[Minion|มิเนียน] สร้าง {0}"), [], [], en, th, {})
         self.assertEqual((d["marks"], [d["forms"][i][0] for i in d["lines"]["minions deal # x"][0][2]]), ({"minions deal # x": [0]}, ["มิเนียน"]))
+
+    def test_trade_stats(self):
+        raw = {"result": [{"id": "explicit", "entries": [{"id": "explicit.stat_1", "text": "+# to Armour (Local)"}, {"id": "explicit.stat_2", "text": "# to Armour"}]},
+                          {"id": "fractured", "entries": [{"id": "fractured.stat_2", "text": "# to Armour"}]}, {"id": "pseudo", "entries": [{"id": "pseudo.x", "text": "#"}]}]}
+        self.assertEqual(trade.compact(raw), {"stats": {"# to armour": [["stat_1", 1], ["stat_2", 0]]}, "kinds": {"explicit": ["stat_1", "stat_2"], "fractured": ["stat_2"]}})
+        self.assertRaises(ValueError, trade.compact, {"result": []})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(trade.urllib.request, "urlopen", side_effect=OSError()) as g:
+            t = trade.Trade(Path(d) / "x.json")
+            self.assertEqual((t.get(), t.get(), g.call_count), ({"stats": {}, "kinds": {}}, {"stats": {}, "kinds": {}}, 1))
 
     def test_new_items_after_a_patch(self):
         page = '<table><tr><th>Pre/Suf</th></tr><tr><td>Rings</td><td>+(1—2) to <a>Life</a></td><td>Prefix</td><td>10</td></tr></table>'

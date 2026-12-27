@@ -46,6 +46,9 @@
 | `pob.py` | อ่าน PoB code / ลิงก์ pobb.in / ลิงก์ตัวละคร poe.ninja |
 | `js/pricing.js` | การคำนวณทั้งหมด (จับคู่ราคา รวมราคา Build แจ้งเตือน) |
 | `js/craft.js` | กฎของ Orb / Omen / Desecrate (กระดูก) และตัวจำลองต้นทุน (ทุก mod ออกเท่ากัน เพราะเกมไม่เปิดเผยน้ำหนัก) |
+| `js/itemtext.js` `js/itemview.js` | อ่านของ Rare / Magic จาก Ctrl+C: จับคู่ mod กับ Tier, ลิงก์เว็บเทรด, ส่งเข้าตัวจำลอง |
+| `js/itemedit.js` | คัสตอมไอเทมในตัวจำลองคราฟ |
+| `trade.py` | รหัส mod ของเว็บเทรดทางการ (ไม่ค้นหรือดึงราคาเอง) |
 | `guaranteed.py` | Essence / Alloy / Liquid ใหม่หลังแพตช์: ดึงตาราง mod จาก poe2db เอง เก็บใน `newcraft.json` |
 | `js/craftplus.js` | กฎของ Forgemark / Bloodmark, Flux, Vaal Orb, Architect's Orb, Orb of Sacrifice, Hinekora's Lock |
 | `js/liquids.js` | Liquid Emotion ให้ mod อะไรกับจิวเวล สร้างด้วย `tools/essences.py` |

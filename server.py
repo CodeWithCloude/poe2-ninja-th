@@ -6,6 +6,7 @@
 /api/craft             ฐาน + mod สำหรับจำลองคราฟ (RePoE)
 /api/plan              Passive Tree + คลาส + Gem สำหรับวางแผน Build (RePoE)
 /api/text              ข้อความเกมภาษาไทย (RePoE)
+/api/tradestats        รหัส mod ของเว็บเทรด ใช้ทำลิงก์ค้นหา (trade.py)
 /api/history (POST)    ประวัติราคา {league, keys}
 /api/pairs   (POST)    ราคาตรงแยกตามเงินที่รับ {league, keys} (pairs.py)
 /api/shot    (POST)    รับภาพ {png} -> {id}; GET /api/shot/<id> ได้ภาพคืน
@@ -30,6 +31,7 @@ import guaranteed
 import pairs
 import plandata
 import pob
+import trade
 import update
 from gamedata import GameData
 from history import History
@@ -58,6 +60,7 @@ plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
 thai = GameData(USER, "thai", 3, gametext.SOURCES, gametext.compact, gametext.OPTIONAL)
 extra = guaranteed.Extra(USER / "newcraft.json", ROOT / "js")
 money = pairs.Pairs()
+stats = trade.Trade(USER / "tradestats.json")
 on_quit = []          # app.py ใส่ฟังก์ชันปิดโปรแกรม (ตัวติดตั้งเรียกก่อนลงทับ)
 updater = update.Updater(update.installed(), lambda: [f() for f in on_quit])
 on_show = []          # app.py ใส่ฟังก์ชันเปิดหน้าต่างไว้ที่นี่
@@ -100,6 +103,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, shot["png"], "image/png") if shot else self.send(404, {"error": "errScan"})
             if u.path == "/api/update":
                 return self.send(200, updater.info())
+            if u.path == "/api/tradestats":
+                return self.send(200, stats.get())
             if u.path == "/api/text":
                 return self.send(200, thai.get())
             if u.path == "/api/plan":

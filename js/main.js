@@ -110,6 +110,9 @@ async function start() {
 setLang(prefs.lang); setThai(prefs.lang === "th"); chrome(); show(); status();
 const go = (k) => { find.close(); prefs.tab = k; savePrefs(); chrome(); show(); scrollTo(0, 0); };
 addEventListener("goto", (e) => go(e.detail));
+addEventListener("craftitem", (e) => { sim.load(e.detail); go("sim"); });
+// หน้าต่างเล็กส่งไอเทมมาให้คราฟต่อ
+addEventListener("storage", (e) => { if (scan.popup || e.key !== "poe2nt.handoff") return; const d = store.get("handoff", null); if (d && Date.now() - d.at < 60000) { sim.load(d.item); go("sim"); } });
 $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); };
 $("#help").onclick = () => go("help");
 $("#words").onclick = () => words.guide();

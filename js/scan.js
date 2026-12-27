@@ -6,6 +6,7 @@ import { UNIT, fillPairs, pairCell } from "./pairs.js";
 import { readBeside, readThai } from "./thaiocr.js";
 import { covered, fromCopied, matchScan, rowValue, scanTotal } from "./match.js";
 import { liveRate } from "./pricing.js";
+import * as itemview from "./itemview.js";
 
 export const popup = location.hash === "#popup";
 const KEYS = ["", ...Array.from({ length: 9 }, (_, i) => `F${i + 2}`)];
@@ -24,10 +25,12 @@ export function render(el) {
     <label class="drop" id="drop" tabindex="0"><input type="file" accept="image/*" id="sfile" hidden>${t("scanPaste")}</label><div id="sres"></div>`;
   el.onclick = (e) => {
     if (e.target.id === "snap") desk().scan_now();
+    if (e.target.dataset.act === "itcraft") return itemview.send(cur.view, popup);
     const o = e.target.closest("[data-off]"); if (o) { const r = cur.rows[+o.dataset.off]; r.off = !r.off; r.edited = true; paint(); }
   };
   el.onchange = async (e) => {
     const d = e.target.dataset;
+    if (cur?.view && itemview.change(cur.view, e.target)) return paint();
     if (e.target.id === "skey") { prefs.scanKey = e.target.value; savePrefs(); await setKey(); render(root); }
     else if (e.target.id === "scopy") { prefs.copyPop = e.target.checked; savePrefs(); desk().copy_watch(prefs.copyPop); }
     else if (e.target.id === "sfile" && e.target.files[0]) send(e.target.files[0]);
@@ -57,6 +60,8 @@ export function copied(text) {
   job++; stay();
   cur = { text, rows: [], data: {}, busy: false }; redo();
   if (popup) hideSoon(9000);
+  // ของ Rare / Magic ไม่มีราคากลาง: อ่าน mod แล้วบอก Tier กับทางค้นราคาแทน
+  if (!cur.rows.length) { const mine = job, c = cur; c.busy = true; paint(); itemview.analyse(text).catch(() => null).then((v) => { if (mine !== job) return; c.busy = false; c.view = v; paint(); if (popup && v) hideSoon(15000); }); }
 }
 // หน้าต่างจาก Ctrl+C ไม่ได้โฟกัส จึงปิดเอง; เอาเมาส์ไปชี้ = อยู่ต่อ
 const stay = () => clearTimeout(timer);
@@ -127,7 +132,7 @@ function paint() {
   if (!cur) { el.innerHTML = popup ? `<p class="dim">${t("scanBusy")}</p>` : ""; return; }
   const on = cur.rows.filter((r) => !r.off);
   el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows, cur.live))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>`
-    : cur.busy ? "" : cur.text ? `<p>${S.ready ? t("copyNone", esc(cur.none)) : t("loading")}</p>` : `<p>${t("scanNone")}</p>`}
+    : cur.view ? itemview.view(cur.view) : cur.busy ? "" : cur.text ? `<p>${S.ready ? t("copyNone", esc(cur.none)) : t("loading")}</p>` : `<p>${t("scanNone")}</p>`}
     ${cur.busy ? `<p class="dim">${cur.wait ? t("scanIcons", num(cur.wait)) : t("scanBusy")}</p>` : ""}
     ${cur.nameErr || cur.picErr || cur.thErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr || cur.thErr)}</p>` : ""}
     ${popup || !cur.rows.length || cur.text ? "" : marks()}${cur.rows.length && !cur.text ? `<p class="dim small">${t("scanNote")}</p>` : ""}`;

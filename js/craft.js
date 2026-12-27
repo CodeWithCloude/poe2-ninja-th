@@ -228,7 +228,7 @@ export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = 
     case "divine":
       if (sanct) { for (const m of item.mods) m.sc = 0.78 + Math.floor(rng() * 45) / 100; item.dead = "sanct"; break; }   // คูณ 0.78-1.22 แยกทีละ mod
       if (item.imp) item.imp = item.imp.map(() => rng());
-      if (!bless) for (const m of item.mods) if (!m.locked) m.roll = rng();
+      if (!bless) for (const m of item.mods) if (!m.locked) { m.roll = rng(); m.rolls = null; }
       break;
     case "fracture": pick(crackable(item), rng).locked = true; break;
     case "bone": {
@@ -250,10 +250,11 @@ export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = 
 // "+(5-8) to Strength" + ค่าที่สุ่ม -> "+7 to Strength"
 const RANGE = /\((-?[\d.]+)-(-?[\d.]+)\)/g;
 const half = (v, d) => (Math.round((v + 1e-9) * 10 ** d) / 10 ** d).toFixed(d);
-export const modText = (m) => m.m.t.split("\n").map((l) => {
+// rolls = ค่าแยกของแต่ละช่วงตัวเลข (ไอเทมจากเกม เช่น "10 ถึง 12") ไม่มี = ใช้ roll เดียวทุกช่วง
+export const modText = (m, nth = 0) => m.m.t.split("\n").map((l) => {
   let hit = false;
   const s = l.replace(RANGE, (_, a, b) => {
-    const d = Math.max(a.split(".")[1]?.length || 0, b.split(".")[1]?.length || 0), v = (+a + (+b - +a) * m.roll).toFixed(d);
+    const d = Math.max(a.split(".")[1]?.length || 0, b.split(".")[1]?.length || 0), v = (+a + (+b - +a) * (m.rolls?.[nth++] ?? m.roll)).toFixed(d);
     hit = true;
     return m.sc ? half(v * m.sc, d) : v;
   });

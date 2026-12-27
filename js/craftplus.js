@@ -43,7 +43,7 @@ export function reforge(item, pool, rng = Math.random) {
   if (!marked(item).length || item.pick || item.dead) return false;
   for (const m of marked(item)) {
     const i = item.mods.indexOf(m);
-    if (m.mark.up) { item.mods[i] = { ...m, m: m.fam.tiers[m.tier - 2], tier: m.tier - 1, mark: undefined, locked: true }; continue; }
+    if (m.mark.up) { item.mods[i] = { ...m, rolls: null, m: m.fam.tiers[m.tier - 2], tier: m.tier - 1, mark: undefined, locked: true }; continue; }
     const l = forged(pool, item.mods.filter((x) => x !== m), m.fam.g, m.mark.blood);
     if (l.length) item.mods[i] = { ...rollTier(l[Math.floor(rng() * l.length)], m.mark.min, rng), locked: true }; else item.mods.splice(i, 1);
   }
@@ -95,7 +95,7 @@ export function canPlus(op, item, pool, o) {
 export function doPlus(op, item, pool, o, rng, change) {
   switch (op) {
     case "mark": item.pick = o; break;
-    case "flux": { const l = fluxable(item, pool, o.to), m = l[Math.floor(rng() * l.length)]; item.mods[item.mods.indexOf(m)] = { ...fluxed(m, pool, o.to), roll: rng() }; break; }
+    case "flux": { const l = fluxable(item, pool, o.to), m = l[Math.floor(rng() * l.length)]; item.mods[item.mods.indexOf(m)] = { ...fluxed(m, pool, o.to), roll: rng(), rolls: null }; break; }
     case "vaal": {
       let r = rng(); const got = vaalOdds(item, pool, change).find(([, p]) => (r -= p) < 0)?.[0] || "none";
       if (got === "ench") enchant(item, pool, rng);

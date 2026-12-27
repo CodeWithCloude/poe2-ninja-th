@@ -82,8 +82,10 @@ class Api:
         """กด Ctrl+C ที่ไอเทม: โชว์ราคาข้างเมาส์ โดยไม่แย่งโฟกัสจากเกม"""
         from System.Windows.Forms import Cursor, Screen
 
+        tall = any(x in text[:300] for x in (": Rare", ": Magic", ": แรร์", ": เมจิก"))       # มีรายการ mod ต้องสูงกว่า
+
         def show():
-            at, pw, ph = Cursor.Position, 400, 330
+            at, pw, ph = Cursor.Position, 400, 560 if tall else 330
             a, form = Screen.FromPoint(at).WorkingArea, self._popup.native
             x = at.X + 40 if at.X + 40 + pw <= a.Right else at.X - pw - 40
             # SWP_NOACTIVATE | SWP_SHOWWINDOW, บนสุดเสมอ
