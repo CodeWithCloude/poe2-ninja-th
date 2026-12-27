@@ -265,3 +265,9 @@ test("Crafted mod มีได้ 1 อัน: ใช้ Essence ซ้ำไม
   const other = [{ ...E("Ess Odd").mods[0] }]; assert.ok(!canUse("essenceP", it, pool, [], other));
   it.mods.pop(); assert.ok(canUse("essenceP", it, pool, [], other));
 }));
+test("mod จากระบบใหม่ที่แอปยังไม่รู้จัก ขึ้นเป็นหมวดใหม่ ไม่หายไปเงียบ ๆ", async () => {
+  const { modList, sourceName } = await import("../js/modlist.js"), l = [...mods, mod("nova", "p", 1, [["belt", 0], ["void_forge", 1], ["default", 0]]), mod("old", "p", 1, [["soul", 1], ["default", 0]])];
+  const p = (c) => fullPool(l, { c, t: [c.toLowerCase(), "default"] }, 80, { special: ["soul", "void_forge"] });
+  assert.deepEqual([p("Ring").tree.map((f) => [f.id, f.tree]), p("Belt").tree, sourceName("new:void_forge")], [[["p~new:void_forge~nova", "new:void_forge"]], [], "Void forge"]);
+  assert.ok(modList(p("Ring"), 80, [], "", false).includes("Void forge") && !p("Ring").some((f) => f.id === "pnova"));
+});

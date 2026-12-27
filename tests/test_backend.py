@@ -5,6 +5,8 @@ import io
 import json
 import sys
 import tempfile
+import urllib.error
+import time
 import unittest
 import zipfile
 import zlib
@@ -17,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import gamedata  # noqa: E402
 import gametext  # noqa: E402
+import guaranteed  # noqa: E402
 import pairs  # noqa: E402
 import history  # noqa: E402
 import icons  # noqa: E402
@@ -127,6 +130,38 @@ class Prices(unittest.TestCase):
 
 
 class Game(unittest.TestCase):
+    def test_keywords(self):
+        en = {"Minion": {"term": "Minions", "definition": "Allies\r\n[Hit|hit]"}, "Empty": {"term": "", "definition": ""}, "Bad": {"term": "[DNT] x", "definition": "y"}}
+        th = {"Minion": {"term": "มิเนียน", "definition": "เพื่อน"}}
+        self.assertEqual(gametext.keywords(en, th), {"Minion": ["Minions", "Allies\n[Hit|hit]", "มิเนียน", "เพื่อน"]})
+        e = [{}] * 3 + [{"passives": {}}]
+        st = lambda k, t: [{"ids": ["a"], k: [{"string": t}]}]  # noqa: E731
+        p = [x for v in e for x in (v, v)]
+        d = gametext.compact(*p, st("English", "[Minion|Minions] deal {0} [Empty|x]"), st("Thai", "[Minion|มิเนียน] สร้าง {0}"), [], [], en, th, {})
+        self.assertEqual((d["marks"], [d["forms"][i][0] for i in d["lines"]["minions deal # x"][0][2]]), ({"minions deal # x": [0]}, ["มิเนียน"]))
+
+    def test_new_items_after_a_patch(self):
+        page = '<table><tr><th>Pre/Suf</th></tr><tr><td>Rings</td><td>+(1—2) to <a>Life</a></td><td>Prefix</td><td>10</td></tr></table>'
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(guaranteed, "fetch", return_value=page) as g:
+            x = guaranteed.Extra(Path(d) / "new.json", HERE.parent / "js")
+            items = {"Swift Alloy": "a new guaranteed modifier", "Nova Alloy": "a new guaranteed modifier", "Nova Orb": "adds a modifier"}
+            self.assertEqual(x.get(items), {})
+            for _ in range(100):
+                if not x.busy:
+                    break
+                time.sleep(0.02)
+            want = {"Nova Alloy": [{"c": "Rings", "t": "+(1-2) to Life", "g": "p", "l": 10}]}
+            self.assertEqual((x.get(items), g.call_count, guaranteed.Extra(Path(d) / "new.json", HERE.parent / "js").get(items)), (want, 1, want))
+
+    def test_missing_optional_file_and_new_mod_source(self):
+        gone = urllib.error.HTTPError("u", 404, "x", {}, None)
+        with mock.patch.object(gamedata, "_open", side_effect=gone):
+            self.assertEqual(gamedata._load("keywords.min.json", gametext.OPTIONAL), {})
+            self.assertRaises(OSError, gamedata._load, "mods.min.json", gametext.OPTIONAL)
+        mod = {"domain": "item", "generation_type": "prefix", "groups": ["A"], "type": "A", "text": "x", "spawn_weights": [{"tag": "ring", "weight": 0}, {"tag": "void_forge", "weight": 1}]}
+        base = {"release_state": "released", "item_class": "Ring", "domain": "item", "name": "Iron Ring", "tags": ["ring", "default"]}
+        self.assertEqual(gamedata.compact({"A1": mod}, {"r": base})["special"], ["void_forge"])
+
     def test_enchants_bloodforged_and_jewels(self):
         w = [{"tag": "ring", "weight": 1}]
         mods = {"CorruptionMana1": {"domain": "item", "generation_type": "corrupted", "groups": ["M"], "text": "+(1-2) Mana", "spawn_weights": w},

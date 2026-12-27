@@ -163,3 +163,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--ink); text-d
 .peek { border: 1px solid var(--dim); background: var(--sunk); padding: 10px 14px 14px; margin: 0 0 18px; } .peek header { display: flex; justify-content: space-between; align-items: center; background: none; border: 0; } .peek p { margin: 4px 0 8px; } .peek .two { gap: 22px; } .peek .mod { font-size: 14px; padding: 4px 0; } .peek .des .m { color: #8fbf7a; } .peek details { margin-top: 8px; }
 .unk td { vertical-align: top; }
 .mark { color: #d98b6a; } .ench li { color: #e2685f; }
+
+/* คำเฉพาะของเกม */
+::highlight(word) { text-decoration: underline dotted #8b928c; text-underline-offset: 3px; }
+#word { position: fixed; z-index: 50; max-width: min(440px, calc(100vw - 24px)); padding: 10px 14px; background: #14191b; border: 1px solid var(--dim); box-shadow: 0 6px 18px #000a; font-size: 14px; pointer-events: none; } #word p { margin: 5px 0 6px; white-space: pre-line; } #word small { color: var(--dim); font-size: 12px; }
+#guide { position: fixed; z-index: 45; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; background: var(--sunk); border-left: 1px solid var(--dim); box-shadow: -8px 0 24px #0008; } #guide header { display: flex; justify-content: space-between; align-items: center; border: 0; } #guide input { flex: none; } #guide .body { overflow-y: auto; flex: 1; } #guide .def { white-space: pre-line; line-height: 1.6; }
+#guide button.link { background: none; border: 0; padding: 0; color: var(--mod); text-decoration: underline dotted; text-underline-offset: 3px; } #guide button.link:hover { background: none; color: var(--ink); }

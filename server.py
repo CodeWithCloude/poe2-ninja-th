@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import gametext
+import guaranteed
 import pairs
 import plandata
 import pob
@@ -54,7 +55,8 @@ def on_prices(league, items):
 ninja = Ninja(USER / "cache", on_prices)
 game = GameData(USER)
 plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
-thai = GameData(USER, "thai", 2, gametext.SOURCES, gametext.compact)
+thai = GameData(USER, "thai", 3, gametext.SOURCES, gametext.compact, gametext.OPTIONAL)
+extra = guaranteed.Extra(USER / "newcraft.json", ROOT / "js")
 money = pairs.Pairs()
 on_quit = []          # app.py ใส่ฟังก์ชันปิดโปรแกรม (ตัวติดตั้งเรียกก่อนลงทับ)
 updater = update.Updater(update.installed(), lambda: [f() for f in on_quit])
@@ -91,7 +93,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/classes":
                 return self.send(200, ninja.classes())
             if u.path == "/api/craft":
-                return self.send(200, game.get())
+                d = game.get()
+                return self.send(200, {**d, "extra": extra.get(d["items"])})
             if u.path.startswith("/api/shot/"):
                 shot = scanner.shots.get(u.path[10:])
                 return self.send(200, shot["png"], "image/png") if shot else self.send(404, {"error": "errScan"})

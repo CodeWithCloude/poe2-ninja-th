@@ -3,6 +3,7 @@ import json
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
@@ -28,13 +29,19 @@ def stamp(fmt):
     return {"patch": patch, "date": parsedate_to_datetime(date).timestamp() if date else 0, "format": fmt}
 
 
-def _load(name):
-    with _open(name) as r:
-        return json.load(r)
+def _load(name, optional=()):
+    try:
+        with _open(name) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404 and name in optional:      # ไฟล์เสริมถูกถอดออก: ส่วนอื่นต้องอัปเดตต่อได้
+            print("optional game file missing:", name)
+            return {}
+        raise
 
 
 # แท็กภายในที่เกมไม่ได้โชว์เป็นชนิดของ mod
-MAYBE = {"corrupt", "blood"}       # ของเฉพาะลีก อาจถูกตัดออกจากเกม ไม่ใช่ข้อมูลเสีย
+MAYBE = {"corrupt", "blood", "special", "words", "forms", "marks"}       # ของเฉพาะลีก อาจถูกตัดออกจากเกม ไม่ใช่ข้อมูลเสีย
 HIDDEN = {"has_attack_mod", "flat_life_regen", "dot_multi", "drop"}
 
 
@@ -59,6 +66,9 @@ def compact(raw_mods, raw_items):
                          "w": [[w["tag"], w["weight"]] for w in v["spawn_weights"]],
                          "k": [t for t in tags if t not in HIDDEN and not t.endswith("_mod")],      # ชนิดของ mod (life, fire, ...)
                          **({"d": 1} if v["domain"] == "desecrated" else {}), **({"h": lich} if lich else {})})
+    # แท็กที่ไม่มีฐานไอเทมไหนมี = mod จากระบบพิเศษ (เช่น Genesis Tree) ออกจาก Orb ไม่ได้; แท็กที่แอปยังไม่รู้จักจะขึ้นเป็นหมวดใหม่ (js/craft.js)
+    normal = {t for v in raw_items.values() for t in v.get("tags") or []}
+    special = sorted({t for m in mods for t, w in m["w"] if w > 0} - normal)
     bases, items = {}, {}
     for v in raw_items.values():
         if v.get("release_state") != "released":
@@ -71,13 +81,14 @@ def compact(raw_mods, raw_items):
         # ของที่แก้ mod บนไอเทมได้: ใช้บอกว่ามีของคราฟใหม่หรือกฎเปลี่ยน
         if v.get("item_class") in ("StackableCurrency", "Omen") and name and re.search(r"modif|Exalted|Chaos Orb|Essence|Desecrat|Sanctif", desc, re.I):
             items[name] = " ".join(desc.split())
-    return {"bases": sorted(bases.values(), key=lambda b: (b["c"], b["l"], b["n"])), "mods": mods, "corrupt": corrupt, "blood": blood, "items": items}
+    return {"bases": sorted(bases.values(), key=lambda b: (b["c"], b["l"], b["n"])), "mods": mods, "corrupt": corrupt, "blood": blood, "special": special, "items": items}
 
 
 class GameData:
     """fmt = เลขรูปแบบไฟล์ย่อ เปลี่ยนโครงสร้างแล้วต้องเพิ่ม"""
 
-    def __init__(self, folder, name="craft", fmt=4, sources=("mods.min.json", "base_items.min.json"), build=compact):
+    def __init__(self, folder, name="craft", fmt=5, sources=("mods.min.json", "base_items.min.json"), build=compact, optional=()):
+        self.optional = optional
         self.file, self.fmt, self.sources, self.build = Path(folder) / f"{name}.json", fmt, sources, build
         self.lock = threading.Lock()
         self.data, self.checked = None, 0
@@ -97,7 +108,7 @@ class GameData:
                 new = stamp(self.fmt)
                 if self.data is None or self.data["stamp"] != new:
                     with ThreadPoolExecutor(4) as ex:
-                        d = self.build(*ex.map(_load, self.sources))
+                        d = self.build(*ex.map(lambda n: _load(n, self.optional), self.sources))
                     if not all(v for k, v in d.items() if k not in MAYBE):
                         raise ValueError("ข้อมูลเกมว่างเปล่า รูปแบบอาจเปลี่ยน")
                     self.data = {"stamp": new, **d}

@@ -13,7 +13,7 @@ import { boosted, outcomes } from "./outcome.js";
 const st = { cls: "Ring", base: "Sapphire Ring", ilvl: 82, mode: "play", goal: [], baseCost: 0, ...store.get("sim", {}) };
 // Omen จัดกลุ่มตามของที่มันไปเปลี่ยนผล
 const GROUPS = [["exalt", "omExalt"], ["chaos", "omChaos"], ["annul", "omAnnul"], ["bone", "omBone"], ["essenceP", "omEss"], ["divine", "omDivine"], ["regal", "omRegal"], ["alchemy", "omAlch"], ["vaal", "omVaal"]];
-const GUARANTEED = { ...ESSENCES, ...LIQUIDS };
+const table = () => ({ ...D.extra, ...ESSENCES, ...LIQUIDS });      // extra = ของใหม่ที่เซิร์ฟเวอร์ดึงมาเอง (guaranteed.py)
 const NEWCATS = ["Currency", "Ritual", "Essences"];        // หมวดที่เฝ้าดูของคราฟใหม่
 const CLASS_EN = { Warstaff: "Quarterstaff", TowerShield: "Tower Shield", CrestShield: "Crest Shield" };
 let root, D = null, pool = [], essences = [], essPick = "", catPick = "", pending = null, item = newItem(), used = {}, spent = 0, omens = new Set(), undo = [], res = null, job = 0, bloods = 0, q = "", all = false, peek = "", sight = null, prices = new Map(), icons = new Map();
@@ -31,7 +31,7 @@ function setBase(name) {
   const b = D.bases.find((x) => x.n === name); if (!b) return false;
   st.base = b.n; st.cls = b.c;
   pool = fullPool(D.mods, b, st.ilvl, D); bloods = fullPool([], b, 100, D).blood.length;
-  essences = essencesFor(b.c, pool, GUARANTEED, D.items, b.n);
+  essences = essencesFor(b.c, pool, table(), D.items, b.n);
   st.goal = st.goal.filter((g) => famOf(g.id));
   fresh(); res = null; job++; save();
   return true;
@@ -46,14 +46,15 @@ export async function render(el) {
   let d;
   try { d = await api("craft"); } catch (e) { if (el.isConnected) el.innerHTML = `<p class="err">${esc(e.known ? e.message : t("offline"))}</p>`; return; }
   if (!el.isConnected) return;
-  const reset = !D || D.stamp.date !== d.stamp.date || !pool.length;
+  const reset = !D || D.stamp.date !== d.stamp.date || !pool.length || Object.keys(D.extra || {}).length !== Object.keys(d.extra || {}).length;
   D = d; loadPrices();
   if (reset && !setBase(st.base)) setBase(D.bases[0].n);
   if (pending) { st.ilvl = pending.ilvl; st.goal = []; setBase(pending.base); st.goal = pending.goal.filter((g) => famOf(g.id)); st.mode = "plan"; pending = null; save(); }
-  const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n), Object.keys(GUARANTEED));
+  const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n), Object.keys(table()));
   const traded = new Set(S.items.map((i) => i.n));
   const list = (l) => esc(l.map(gt).join(", "));
-  el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
+  u.fresh = u.fresh.filter((n) => !(D.extra || {})[n] && !catalystTags(D.items[n]));      // ของใหม่ที่ใช้กฎเดิมได้ ใช้งานได้เลย ไม่ต้องเตือน
+  el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>${unknown(u.fresh)}` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
     <div class="tools" id="setup"></div><div class="modes" role="group"><button data-mode="mods">${t("simMods")}</button><button data-mode="play">${t("simPlay")}</button><button data-mode="plan">${t("simPlan")}</button></div><div id="sim"></div>
     <p class="dim small">${t("simOdds")}</p><p class="dim small">${t("simData", esc(D.stamp.patch), new Date(D.stamp.date * 1000).toLocaleDateString(document.documentElement.lang === "th" ? "th-TH" : "en-GB"))}</p>
     <details class="small dim"><summary>${t("simNot")}</summary>${unknown(u.unsupported.filter((n) => traded.has(n)))}</details>`;
@@ -69,7 +70,7 @@ export async function render(el) {
 // ของที่ยังจำลองไม่ได้: รวมชิ้นที่ผลเหมือนกัน บอกว่ามันทำอะไรตามคำอธิบายในเกม
 function unknown(names) {
   const by = new Map(); for (const n of names) by.set(D.items[n], [...(by.get(D.items[n]) || []), n]);
-  return `<table class="unk"><tbody>${[...by].map(([d, l]) => `<tr><td>${l.map((n) => `${esc(gt(n))} <span class="price">${priceOf(n) == null ? "" : price(priceOf(n))}</span>`).join("<br>")}</td><td>${esc(line(d))}</td></tr>`).join("")}</tbody></table>`;
+  return `<table class="unk"><tbody>${[...by].map(([d, l]) => `<tr><td>${l.map((n) => `${esc(gt(n))} <span class="price">${priceOf(n) == null ? "" : price(priceOf(n))}</span>`).join("<br>")}</td><td>${esc(line(d || ""))}</td></tr>`).join("")}</tbody></table>`;
 }
 function setup() {
   const cls = [...new Set(D.bases.map((b) => b.c))];

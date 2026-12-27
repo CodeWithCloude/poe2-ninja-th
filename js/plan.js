@@ -8,6 +8,7 @@ import { slotName, t } from "./i18n.js";
 import { SLOTS, comparePlans, fromPob, gearList, keyStats, makeTree, newPlan, planLines, pricePlan, slotClasses, sumLines, totalHistory, uniquesFor } from "./planner.js";
 import { findUnique, plain } from "./pricing.js";
 import { preset } from "./sim.js";
+import { sourceName } from "./modlist.js";
 import { resetUndo, treeView } from "./tree.js";
 
 const ILVL = 82;
@@ -17,7 +18,7 @@ const save = () => { store.set("plans", plans); store.set("plan", curId); };
 const cls = (p) => P.classes.find((c) => c.n === p.cls);
 const ascName = (p) => cls(p).asc.find((a) => a.i === p.asc)?.n || "";
 const line = (s) => gt(s).split("\n").join(", ");
-const pool = (base) => { const b = C.bases.find((x) => x.n === base); return b ? [...makePool(C.mods, b, ILVL), ...treePool(C.mods, b, ILVL)] : []; };
+const pool = (base) => { const b = C.bases.find((x) => x.n === base); return b ? [...makePool(C.mods, b, ILVL), ...treePool(C.mods, b, ILVL, C.special)] : []; };
 function addPlan(p) { p.id = String(Date.now()) + plans.length; p.name ||= ascName(p); plans.unshift(p); curId = p.id; edit = null; resetUndo(); save(); }
 
 // เปิดจากแท็บคิดราคา Build
@@ -122,7 +123,7 @@ function editList() {
   }
   if (!g || g.u) return `<p class="dim">${t("planBaseFirst")}</p>`;
   const used = g.mods.filter((m) => m.id), fams = pool(g.b), x = new Set(used.flatMap((m) => fams.find((f) => f.id === m.id)?.x || []));
-  return `<div class="two">${["p", "s"].map((sd) => { const full = used.filter((m) => m.id[0] === sd).length >= 3; return `<div><h3>${sd === "p" ? "Prefix" : "Suffix"}</h3>${fams.filter((f) => f.g === sd && hay(f.open[0].m.t).includes(w)).map((f) => `<button class="fam" data-fam="${esc(f.id)}" ${full || f.x.some((k) => x.has(k)) ? "disabled" : ""}>${esc(line(f.open[0].m.t))}${f.tree ? ` <small class="dim">Genesis Tree</small>` : ""}</button>`).join("") || "–"}</div>`; }).join("")}</div>`;
+  return `<div class="two">${["p", "s"].map((sd) => { const full = used.filter((m) => m.id[0] === sd).length >= 3; return `<div><h3>${sd === "p" ? "Prefix" : "Suffix"}</h3>${fams.filter((f) => f.g === sd && hay(f.open[0].m.t).includes(w)).map((f) => `<button class="fam" data-fam="${esc(f.id)}" ${full || f.x.some((k) => x.has(k)) ? "disabled" : ""}>${esc(line(f.open[0].m.t))}${f.tree ? ` <small class="dim">${esc(sourceName(f.tree))}</small>` : ""}</button>`).join("") || "–"}</div>`; }).join("")}</div>`;
 }
 async function history() {
   const rows = pricePlan(cur(), S.items).rows, keys = [...new Set(rows.filter((r) => r.hit).map((r) => r.hit.k))], el = $("#phist", root);

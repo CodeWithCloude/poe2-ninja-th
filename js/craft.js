@@ -48,12 +48,14 @@ export function makePool(mods, base, ilvl, des = false) {
 }
 // mod ที่มีเฉพาะบนแหวน/สร้อย/เข็มขัดจาก Genesis Tree ไม่มีวันออกจาก Orb; tree = minion | caster
 const TREE = { genesis_tree_minion: "minion", genesis_tree_caster: "caster" };
+// แท็กพิเศษที่รู้จักแล้ว (แสดงในหมวดของมัน หรือเป็นของเก่าที่เกมไม่ใช้) นอกเหนือจากนี้ = ระบบใหม่หลังแพตช์
+const KNOWN = new Set(["amanamu_mod", "kurgal_mod", "ulaman_mod", "amulet_elder", "amulet_shaper", "gloves_elder", "gloves_shaper", "berserking", "marksman", "soul", "destruction", "chronomancy", "decay", "breach_desecration", "genesis_tree_caster", "genesis_tree_minion", "kulemak_abyss_prefix", "kulemak_abyss_special_prefix", "watcher_abyss_suffix", "map", "trap", "fishing_rod"]);
 const jewellery = (base) => base.t.some((x) => ["ring", "amulet", "belt"].includes(x));
 // mod Otherworldly จากกระดูก Altered Collarbone
 const oddPool = (mods, base, ilvl) => jewellery(base) ? families(mods.filter((m) => m.d && m.w.some(([x, w]) => x === "breach_desecration" && w > 0) && spawns(m, ["breach_desecration", ...base.t])), ilvl, (m) => ({ id: `${m.g}~${m.t}`, d: true, odd: true })) : [];
-export function treePool(mods, base, ilvl) {
-  if (!jewellery(base)) return [];
-  return Object.entries(TREE).flatMap(([tag, tree]) => families(mods.filter((m) => m.w.some(([x, w]) => x === tag && w > 0) && !spawns(m, base.t) && spawns(m, [tag, ...base.t])), ilvl, (m) => ({ id: `${m.g}~${tree}~${m.f}`, tree })));
+export function treePool(mods, base, ilvl, special = []) {
+  const from = [...(jewellery(base) ? Object.entries(TREE) : []), ...special.filter((x) => !KNOWN.has(x)).map((x) => [x, `new:${x}`])];
+  return from.flatMap(([tag, tree]) => families(mods.filter((m) => m.w.some(([x, w]) => x === tag && w > 0) && !spawns(m, base.t) && spawns(m, [tag, ...base.t])), ilvl, (m) => ({ id: `${m.g}~${tree}~${m.f}`, tree })));
 }
 function families(mods, ilvl, head) {
   const fam = new Map();
@@ -72,7 +74,7 @@ function families(mods, ilvl, head) {
 }
 // more = { corrupt, blood } จากข้อมูลเกม: Enchant ของ Vaal Orb และ mod Bloodforged
 export const fullPool = (mods, base, ilvl, more = {}) => Object.assign(makePool(mods, base, ilvl), { cls: base.c, ...(base.t.includes("jewel") ? { cap: 2 } : {}),
-  corrupt: (more.corrupt || []).filter((e) => !!e.j === base.t.includes("jewel") && spawns(e, base.t)), blood: families((more.blood || []).filter((m) => spawns(m, base.t)), ilvl, (m) => ({ id: `s~${m.t}`, blood: true })), ilvl, kind: boneKind(base.t), des: makePool(mods, base, ilvl, true), odd: oddPool(mods, base, ilvl), tree: treePool(mods, base, ilvl) });
+  corrupt: (more.corrupt || []).filter((e) => !!e.j === base.t.includes("jewel") && spawns(e, base.t)), blood: families((more.blood || []).filter((m) => spawns(m, base.t)), ilvl, (m) => ({ id: `s~${m.t}`, blood: true })), ilvl, kind: boneKind(base.t), des: makePool(mods, base, ilvl, true), odd: oddPool(mods, base, ilvl), tree: treePool(mods, base, ilvl, more.special) });
 export const every = (pool) => [...pool, ...(pool.des || []), ...(pool.odd || [])];
 
 export const newItem = (pool) => ({ rarity: "n", mods: [], ...(pool?.cap ? { cap: pool.cap } : {}) });

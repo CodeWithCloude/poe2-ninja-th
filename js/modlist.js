@@ -3,6 +3,8 @@ import { esc, num } from "./core.js";
 import { gt, hay } from "./gametext.js";
 import { t } from "./i18n.js";
 
+// หมวดของ mod พิเศษ; ระบบใหม่ที่แอปยังไม่รู้จักใช้ชื่อแท็กจากไฟล์เกม
+export const sourceName = (k) => k.startsWith("new:") ? k.slice(4).replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()) : "Genesis Tree";
 export const LORD = { ulaman: "Ulaman", amanamu: "Amanamu", kurgal: "Kurgal" };
 
 const line = (s) => gt(s).split("\n").join(", ");
@@ -34,8 +36,8 @@ export function modList(pool, ilvl, essences, q, open) {
         <table><tbody>${f.tiers.map((x) => `<tr class="${x.ok ? "" : "off"}"><td class="dim">T${x.n}</td><td class="m">${esc(line(x.t))}</td><td class="num dim">ilvl ${x.l}</td><td class="num">${x.p ? `≈${num(x.p)}%` : "–"}</td></tr>`).join("")}</tbody></table>
         ${f.ess?.length ? `<p class="small dim">${t("modEss", esc(f.ess.map(gt).join(", ")))}</p>` : ""}</details>`;
     };
-    const gen = ["minion", "caster"].map((k) => [k, show(g, tree.filter((f) => f.tree === k))]).filter(([, x]) => x.length);
-    return `<div><h3>${title} <span class="dim small">${t("modCount", fams.filter((f) => f.g === g && f.open).length)}</span></h3>${l.map(row).join("") || "–"}${extra.length ? `<h4>${t("modOnly")}</h4>${extra.map((o) => `<div class="mod"><span class="m">${esc(line(o.t))}</span> <small class="dim">${esc(gt(o.ess))}</small></div>`).join("")}` : ""}${[["modDes", abyss.filter((o) => !o.odd)], ["modOdd", abyss.filter((o) => o.odd)]].filter(([, x]) => x.length).map(([k, x]) => `<h4>${t(k)}</h4>${x.map((o) => `<div class="mod des ${o.ok ? "" : "off"}"><span class="m">${esc(line(o.t))}</span> <small class="dim">${o.h ? `${LORD[o.h]} · ` : ""}ilvl ${o.l}</small></div>`).join("")}`).join("")}${g === "s" ? plain("modBlood", blood.filter((o) => !w || hay(o.t).includes(w)), (o) => `ilvl ${o.l}`) : ""}${gen.map(([k, x]) => `<h4>${t("modTree", t("tree_" + k))}</h4>${x.map(row).join("")}`).join("")}</div>`;
+    const gen = [...new Set(["minion", "caster", ...tree.map((f) => f.tree)])].map((k) => [k, show(g, tree.filter((f) => f.tree === k))]).filter(([, x]) => x.length);
+    return `<div><h3>${title} <span class="dim small">${t("modCount", fams.filter((f) => f.g === g && f.open).length)}</span></h3>${l.map(row).join("") || "–"}${extra.length ? `<h4>${t("modOnly")}</h4>${extra.map((o) => `<div class="mod"><span class="m">${esc(line(o.t))}</span> <small class="dim">${esc(gt(o.ess))}</small></div>`).join("")}` : ""}${[["modDes", abyss.filter((o) => !o.odd)], ["modOdd", abyss.filter((o) => o.odd)]].filter(([, x]) => x.length).map(([k, x]) => `<h4>${t(k)}</h4>${x.map((o) => `<div class="mod des ${o.ok ? "" : "off"}"><span class="m">${esc(line(o.t))}</span> <small class="dim">${o.h ? `${LORD[o.h]} · ` : ""}ilvl ${o.l}</small></div>`).join("")}`).join("")}${g === "s" ? plain("modBlood", blood.filter((o) => !w || hay(o.t).includes(w)), (o) => `ilvl ${o.l}`) : ""}${gen.map(([k, x]) => `<h4>${k.startsWith("new:") ? t("modNew", esc(sourceName(k))) : t("modTree", t("tree_" + k))}</h4>${x.map(row).join("")}`).join("")}</div>`;
   };
-  return `<p class="dim small">${t("modNote", live, num(100 / (live || 1)))}${tree.length ? ` ${t("modTreeNote")}` : ""}</p><div class="two">${box("p", "Prefix")}${box("s", "Suffix")}</div>${plain("modEnch", ench.filter((o) => !w || hay(o.t).includes(w)), (o) => o.u ? t("modUp", line(o.u)) : "")}`;
+  return `<p class="dim small">${t("modNote", live, num(100 / (live || 1)))}${tree.some((f) => !f.tree.startsWith("new:")) ? ` ${t("modTreeNote")}` : ""}</p><div class="two">${box("p", "Prefix")}${box("s", "Suffix")}</div>${plain("modEnch", ench.filter((o) => !w || hay(o.t).includes(w)), (o) => o.u ? t("modUp", line(o.u)) : "")}`;
 }

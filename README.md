@@ -35,6 +35,7 @@
 | `gametext.py` `js/gametext.js` | ข้อความเกมไทยทางการ (RePoE `Thai/`) แปลตอนแสดงผลด้วย `gt()` ข้อมูลข้างในเป็นอังกฤษเสมอ + ชื่อ Unique ทั้งเกม (`uniques`) ไว้บอกว่าชิ้นไหน poe.ninja ไม่มีราคา |
 | `capture.py` | ปุ่มลัดทั้งเครื่อง + ลากครอบจอ + อ่าน Clipboard เมื่อกด Ctrl+C ในเกม (ไม่ส่งปุ่มเข้าเกม) |
 | `js/help.js` | หน้าวิธีใช้ในแอป |
+| `js/words.js` `js/glossary.js` | คำเฉพาะของเกม: เส้นใต้ tooltip และไกด์ (Alt+คลิก) · คำอธิบายมาจาก RePoE `keywords`, คำที่เกมไม่มีเขียนใน `glossary.js` |
 | `js/find.js` | Ctrl+F หาคำในหน้า |
 | `js/thaiocr.js` | อ่านชื่อไทยจากภาพ (Tesseract.js จาก jsDelivr) ใช้คู่กับ `ocr.py` ที่อ่านอังกฤษ |
 | `stack.py` `digits.json` | อ่านจำนวนในกองจากฟอนต์ตัวเลขของเกม |
@@ -45,6 +46,7 @@
 | `pob.py` | อ่าน PoB code / ลิงก์ pobb.in / ลิงก์ตัวละคร poe.ninja |
 | `js/pricing.js` | การคำนวณทั้งหมด (จับคู่ราคา รวมราคา Build แจ้งเตือน) |
 | `js/craft.js` | กฎของ Orb / Omen / Desecrate (กระดูก) และตัวจำลองต้นทุน (ทุก mod ออกเท่ากัน เพราะเกมไม่เปิดเผยน้ำหนัก) |
+| `guaranteed.py` | Essence / Alloy / Liquid ใหม่หลังแพตช์: ดึงตาราง mod จาก poe2db เอง เก็บใน `newcraft.json` |
 | `js/craftplus.js` | กฎของ Forgemark / Bloodmark, Flux, Vaal Orb, Architect's Orb, Orb of Sacrifice, Hinekora's Lock |
 | `js/liquids.js` | Liquid Emotion ให้ mod อะไรกับจิวเวล สร้างด้วย `tools/essences.py` |
 | `js/outcome.js` | ปุ่ม ? : ของคราฟแต่ละชิ้นออก mod อะไรได้ โอกาสเท่าไร |

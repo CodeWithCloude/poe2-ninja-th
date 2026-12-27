@@ -15,6 +15,7 @@ import * as scan from "./scan.js";
 import * as sim from "./sim.js";
 import * as update from "./update.js";
 import * as watch from "./watch.js";
+import * as words from "./words.js";
 
 const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], scan: ["tabScan", scan], cost: ["tabCost", cost], plan: ["tabPlan", plan], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert], help: ["tabHelp", help] };
 const POLL = 20000;
@@ -24,7 +25,7 @@ function chrome() {
   if (scan.popup) { prefs.tab = "scan"; document.body.classList.add("popup"); }
   document.documentElement.lang = prefs.lang;
   document.title = $("#title").textContent = t("title");
-  $("#pin").textContent = t("pin"); $("#help").textContent = t("tabHelp");
+  $("#pin").textContent = t("pin"); $("#words").textContent = t("wordTitle"); $("#help").textContent = t("tabHelp");
   $("#lang").textContent = prefs.lang === "th" ? "EN" : "ไทย";
   $("#league").setAttribute("aria-label", t("league")); $("#unit").setAttribute("aria-label", t("unit"));
   $("#league").innerHTML = S.leagues.map((l) => `<option ${l.name === S.league ? "selected" : ""}>${esc(l.name)}</option>`).join("");
@@ -111,6 +112,7 @@ const go = (k) => { find.close(); prefs.tab = k; savePrefs(); chrome(); show(); 
 addEventListener("goto", (e) => go(e.detail));
 $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); };
 $("#help").onclick = () => go("help");
+$("#words").onclick = () => words.guide();
 $("#league").onchange = (e) => setLeague(e.target.value);
 $("#unit").onchange = (e) => { prefs.unit = e.target.value; savePrefs(); show(); };
 // มีเฉพาะตอนเปิดเป็นแอป Windows (app.py)
@@ -124,7 +126,7 @@ const desktop = () => {
   window.pywebview.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote"));
 };
 if (window.pywebview?.api?.pin) desktop(); else addEventListener("pywebviewready", desktop, { once: true });
-$("#lang").onclick = () => { find.close(); prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); update.paint(); };
+$("#lang").onclick = () => { find.close(); words.close(); prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); update.paint(); };
 // app.py เรียกในหน้าต่างผลเมื่อแคปเสร็จ; ค่าตั้งอาจเปลี่ยนจากหน้าต่างหลักแล้ว
 const wake = () => {
   Object.assign(prefs, store.get("prefs", {})); setLang(prefs.lang); setThai(prefs.lang === "th"); chrome();
@@ -132,5 +134,5 @@ const wake = () => {
 };
 window.onScan = (id) => { wake(); scan.open(id); };
 window.onCopied = (text) => { wake(); scan.copied(text); };
-if (scan.popup) addEventListener("keydown", (e) => { if (e.key === "Escape") window.pywebview?.api.close(); }); else find.setup();
+if (scan.popup) addEventListener("keydown", (e) => { if (e.key === "Escape") window.pywebview?.api.close(); }); else { find.setup(); words.setup(); }
 start();
