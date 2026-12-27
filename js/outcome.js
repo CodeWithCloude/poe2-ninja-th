@@ -1,5 +1,6 @@
 // ของคราฟชิ้นนี้ทำให้ออก mod อะไรได้บ้าง และโอกาสเท่าไร (กฎเดียวกับ craft.js ที่ใช้สุ่มจริง ไม่แตะหน้าจอ)
 import { BONES, OMENS, canUse, catalystTags, count, crackable, essOptions, limit, merge, mustSide, omenFor, options, removable } from "./craft.js";
+import { adds, targets } from "./craftauto.js";
 import { enchants, fluxable, fluxed, forged, markable, vaalOdds } from "./craftplus.js";
 
 const RARITY = { transmute: "m", augment: "m" };
@@ -31,7 +32,7 @@ export function outcomes(o, item, pool, names = []) {
   const omen = OMENS.includes(o), op = o.op === "reveal" ? "bone" : o.op, omens = omen ? (o.op === "reveal" ? [] : [o]) : o.alloy ? [] : omenFor(op, names);
   const c = merge(omens), tool = op !== "bone" ? o.mods || o : omen ? BONES.find((b) => b.kind === pool.kind && !b.max && !b.min && !b.odd) : o, min = o.min || 0;
   const own = item.mods.length > 0 && canUse(op, item, pool, omens, tool) && !(omen && op === "essenceP");
-  const it = own ? { ...item, rarity: RARITY[op] || "r" } : { rarity: RARITY[op] || "r", mods: [], q: item.q, cap: pool.cap, ...(item.dead === "corrupt" ? { ench: item.ench } : {}) }, out = { own, op, side: c.side, add: [], lose: [], ups: [], odds: [], ench: [] };
+  const it = own ? { ...item, rarity: op === "auto" ? item.rarity : RARITY[op] || "r" } : { rarity: RARITY[op] || (op === "auto" ? o.from[0] : "r"), mods: [], q: item.q, cap: pool.cap, ...(item.dead === "corrupt" ? { ench: item.ench } : {}) }, out = { own, op, side: c.side, add: [], lose: [], ups: [], odds: [], ench: [] };
   const like = c.same ? new Set(it.mods.flatMap((m) => m.fam.k || [])) : null;
   switch (op) {
     case "transmute": case "augment": case "regal": case "exalt":
@@ -71,6 +72,12 @@ export function outcomes(o, item, pool, names = []) {
     case "vaal": case "arch": {
       out.odds = op === "arch" ? [["ench", 0.5], ["gone", 0.5]] : vaalOdds(own ? it : { ...it, mods: [{ fam: { g: "p", x: [] } }] }, pool, c.change);
       const l = enchants(it, pool), p = out.odds.find(([k]) => k === "ench")?.[1] || 0; out.ench = p ? l.map((e) => ({ e, p: p / l.length })) : []; break;
+    }
+    case "auto": {
+      const base = own || o.from.includes("n") ? it : { ...it, rarity: o.from.at(-1) };
+      const l = o.del ? targets(base, o.del) : []; out.lose = l.map((m) => ({ m, p: Math.min(1, o.del.n / l.length) }));
+      if (o.add) out.add = l.length && !o.reset ? mixed(l.map((m) => even(adds(without(base, m), pool, o), min))) : even(adds(base, pool, o), min);
+      break;
     }
     case "sacrifice": { const l = (item.ench || []).filter((e) => e.u && !e.up); out.ups = (l.length ? l : pool.corrupt.filter((e) => e.u)).map((e) => ({ from: { t: e.t }, to: { t: e.u }, ...(l.length ? { p: 1 / l.length } : {}) })); if (own) out.lose = lose(removable(it)); break; }
   }

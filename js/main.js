@@ -7,6 +7,7 @@ import * as convert from "./convert.js";
 import * as cost from "./cost.js";
 import * as find from "./find.js";
 import * as help from "./help.js";
+import * as league from "./league.js";
 import * as movers from "./movers.js";
 import { plain } from "./pricing.js";
 import * as plan from "./plan.js";
@@ -51,26 +52,26 @@ function status() {
 }
 
 const addHay = () => { for (const i of S.items) i.h = plain(hay(i.n, i.b, ...(i.mods || []))); };
-let asking = false;
+let asking = false, textAt = 0;
 // ข้อความเกมภาษาไทย: โหลดครั้งเดียว ระหว่างรอแสดงอังกฤษไปก่อน
 async function loadThai() {
-  if (hasDict() || asking) return;      // หน้าอังกฤษก็ใช้: อ่านชื่อไทยจากเกม
+  if ((hasDict() && Date.now() - textAt < 6 * 36e5) || asking) return;      // หน้าอังกฤษก็ใช้: อ่านชื่อไทยจากเกม
   asking = true;
   try {
-    const d = await api("text"); setDict(d); S.uniques = d.uniques || []; addHay();
+    const d = await api("text"); textAt = Date.now(); setDict(d); S.uniques = d.uniques || []; addHay();
     if (S.ready && !document.activeElement?.matches("#main input, #main textarea, #main select")) show();
   } catch { /* ลองใหม่รอบหน้า */ } finally { asking = false; }
 }
 
 async function poll() {
   loadThai();
-  if (!scan.popup) update.check();
-  const league = S.league;
-  if (waiting === league) return;   // รอบก่อนยังไม่เสร็จ
-  waiting = league;
+  if (!scan.popup) { update.check(); league.check(chrome); }
+  const name = S.league;
+  if (waiting === name) return;   // รอบก่อนยังไม่เสร็จ
+  waiting = name;
   const mine = ++job;
   try {
-    const d = await api(`prices?league=${encodeURIComponent(league)}&since=${info?.updated ?? ""}`);
+    const d = await api(`prices?league=${encodeURIComponent(name)}&since=${info?.updated ?? ""}`);
     if (mine !== job) return;       // เปลี่ยนลีกไปแล้วระหว่างรอ
     problem = ""; info = d; addNames(d.names);
     if (!d.same) {
@@ -104,6 +105,7 @@ async function start() {
   }
   const name = S.leagues.some((l) => l.name === prefs.league) ? prefs.league : S.leagues[0].name;
   S.league = name; chrome();
+  if (!scan.popup) { league.setup((n) => { setLeague(n); chrome(); }); league.look(S.leagues); }
   await setLeague(name);
   setInterval(poll, POLL);
 }
@@ -117,7 +119,7 @@ addEventListener("storage", (e) => { if (scan.popup || e.key !== "poe2nt.handoff
 $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); };
 $("#help").onclick = () => go("help");
 $("#words").onclick = () => words.guide();
-$("#league").onchange = (e) => setLeague(e.target.value);
+$("#league").onchange = (e) => { setLeague(e.target.value); league.look(S.leagues); };
 $("#unit").onchange = (e) => { prefs.unit = e.target.value; savePrefs(); show(); };
 // มีเฉพาะตอนเปิดเป็นแอป Windows (app.py)
 const desktop = () => {
@@ -130,7 +132,7 @@ const desktop = () => {
   window.pywebview.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote"));
 };
 if (window.pywebview?.api?.pin) desktop(); else addEventListener("pywebviewready", desktop, { once: true });
-$("#lang").onclick = () => { find.close(); words.close(); prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); update.paint(); };
+$("#lang").onclick = () => { find.close(); words.close(); prefs.lang = prefs.lang === "th" ? "en" : "th"; setLang(prefs.lang); setThai(prefs.lang === "th"); addHay(); loadThai(); savePrefs(); chrome(); show(); status(); window.pywebview?.api.tray(prefs.tray !== false, t("trayOpen"), t("trayQuit"), t("trayNote")); scan.setKey(); update.paint(); league.paint(); };
 // app.py เรียกในหน้าต่างผลเมื่อแคปเสร็จ; ค่าตั้งอาจเปลี่ยนจากหน้าต่างหลักแล้ว
 const wake = () => {
   Object.assign(prefs, store.get("prefs", {})); setLang(prefs.lang); setThai(prefs.lang === "th"); chrome();

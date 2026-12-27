@@ -7,11 +7,11 @@ import { t } from "./i18n.js";
 import { allFams, identify, pack, readItem, tradeFilters, tradeSearch } from "./itemtext.js";
 import { LIQUIDS } from "./liquids.js";
 
-let craft = null, trade = null;
+let craft = null, craftAt = 0, trade = null;
 const line = (s) => gt(s).split("\n").join(", ");
 // ข้อความ Ctrl+C -> { item, found, cls } หรือ null ถ้าไม่ใช่ของ Rare / Magic ที่รู้จักฐาน
 export async function analyse(text) {
-  craft ||= await api("craft");
+  if (!craft || Date.now() - craftAt > 6 * 36e5) { craft = await api("craft"); craftAt = Date.now(); trade = null; }      // แอปเปิดค้างข้ามแพตช์
   const item = readItem(text, craft.bases, th); if (!item || item.rarity === "n") return null;
   const base = craft.bases.find((b) => b.n === item.base), pool = fullPool(craft.mods, base, 100, craft), fams = allFams(pool, essencesFor(base.c, pool, { ...craft.extra, ...ESSENCES, ...LIQUIDS }, craft.items, base.n));
   const found = identify(item, pool, fams, base.i, th);

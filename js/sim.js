@@ -2,9 +2,10 @@
 import { $, S, api, esc, num, price, store, toast } from "./core.js";
 import { gt, hay, th } from "./gametext.js";
 import { t } from "./i18n.js";
-import { BONES, OMENS, ORBS, apply, canUse, catalystTags, count, essencesFor, every, fullPool, goalError, limit, makePool, methodsFor, modText, newItem, omenFor, reroll, reveal, simulate, take, unknownItems } from "./craft.js";
+import { AUTO, BONES, OMENS, ORBS, apply, canUse, catalystTags, count, essencesFor, every, fullPool, goalError, learn, limit, makePool, methodsFor, modText, newItem, omenFor, reroll, reveal, simulate, take, unknownItems } from "./craft.js";
+import { newRules, readRule } from "./craftauto.js";
 import { BASELINE } from "./craftbase.js";
-import { PLUS, foreseen, markable, marked, plusFor, putMark, reforge } from "./craftplus.js";
+import { PLUS, fitsClass, foreseen, markable, marked, plusFor, putMark, reforge } from "./craftplus.js";
 import { ESSENCES } from "./essences.js";
 import { LIQUIDS } from "./liquids.js";
 import { canAdd, addList, editor } from "./itemedit.js";
@@ -70,10 +71,13 @@ export async function render(el) {
   if (incoming) { const x = incoming; incoming = null; if (put(x)) { st.mode = "play"; editing = false; save(); } }
   if (pending) { st.ilvl = pending.ilvl; st.goal = []; setBase(pending.base); st.goal = pending.goal.filter((g) => famOf(g.id)); st.mode = "plan"; pending = null; save(); }
   const u = unknownItems(D.items, BASELINE, S.items.filter((i) => NEWCATS.includes(i.cat)).map((i) => i.n), Object.keys(table()));
+  // ของใหม่หรือคำอธิบายที่เปลี่ยน: อ่านกฎจากคำอธิบายเอง อ่านไม่ออกค่อยเตือน
+  const hand = [...ORBS, ...OMENS, ...BONES, ...PLUS], gist = (d) => JSON.stringify(readRule(d)), moved = u.changed.filter((n) => gist(D.items[n]) !== gist(BASELINE[n]) || !readRule(D.items[n])), got = newRules(D.items, [...u.fresh, ...moved]);
+  learn(got, hand); u.fresh = u.fresh.filter((n) => !got.read.includes(n)); u.changed = moved.filter((n) => !got.read.includes(n));
   const traded = new Set(S.items.map((i) => i.n));
   const list = (l) => esc(l.map(gt).join(", "));
   u.fresh = u.fresh.filter((n) => !(D.extra || {})[n] && !catalystTags(D.items[n]));      // ของใหม่ที่ใช้กฎเดิมได้ ใช้งานได้เลย ไม่ต้องเตือน
-  el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>${unknown(u.fresh)}` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
+  el.innerHTML = `${u.fresh.length ? `<p class="warn">${t("simFresh", list(u.fresh))}</p>${unknown(u.fresh)}` : ""}${got.read.length ? `<p class="up">${t("simLearn", list(got.read))}</p>` : ""}${u.changed.length ? `<p class="warn">${t("simChanged", list(u.changed))}</p>` : ""}
     <div class="tools" id="setup"></div><div class="modes" role="group"><button data-mode="mods">${t("simMods")}</button><button data-mode="play">${t("simPlay")}</button><button data-mode="plan">${t("simPlan")}</button></div><div id="sim"></div>
     <p class="dim small">${t("simOdds")}</p><p class="dim small">${t("simData", esc(D.stamp.patch), new Date(D.stamp.date * 1000).toLocaleDateString(document.documentElement.lang === "th" ? "th-TH" : "en-GB"))}</p>
     <details class="small dim"><summary>${t("simNot")}</summary>${unknown(u.unsupported.filter((n) => traded.has(n)))}</details>`;
@@ -122,13 +126,13 @@ const ask = (n) => `<button class="ask" data-peek="${esc(n)}" aria-expanded="${p
 const tierSpan = (l) => l.length > 1 ? `T${l[0].tier}–T${l.at(-1).tier}` : `T${l[0].tier}`;
 const pct = (p) => `≈${num(p * 100)}%`;
 function peekBox() {
-  const cat = D.items[peek] && catalystTags(D.items[peek], !!pool.cap), o = [...ORBS, ...OMENS, ...BONES, ...PLUS, ...essences].find((x) => x.name === peek); if (!cat && !o) return "";
+  const cat = D.items[peek] && catalystTags(D.items[peek], !!pool.cap), o = [...ORBS, ...OMENS, ...BONES, ...PLUS, ...AUTO, ...essences].find((x) => x.name === peek); if (!cat && !o) return "";
   const head = `<header><b>${esc(gt(peek))}</b><button class="ghost" data-peek="${esc(peek)}" aria-label="${t("findClose")}">✕</button></header>${D.items[peek] ? `<p class="small">${esc(line(D.items[peek]))}</p>` : ""}`;
   const mod = (r) => `<div class="mod ${r.only ? "des" : ""}"><span class="m">${esc(line(r.tiers[0].m.t))}</span> <small class="dim">${[r.f.h ? LORD[r.f.h] : r.f.odd ? "Otherworldly" : "", r.only ? "" : tierSpan(r.tiers), r.p == null ? "" : pct(r.p)].filter(Boolean).join(" · ")}</small></div>`;
   const cols = (rows, f) => `<div class="two">${["p", "s"].map((g) => { const l = rows.filter((r) => r.g === g); return l.length ? `<div><h4>${g === "p" ? "Prefix" : "Suffix"}</h4>${f(l)}</div>` : ""; }).join("")}</div>`;
   if (cat) { const l = boosted(D.items[peek], pool); return `<div class="peek">${head}<p class="small dim">${t("outCat", l.length)}</p>${cols(l.map((f) => ({ f, g: f.g, tiers: f.open })), (x) => x.map(mod).join(""))}</div>`; }
   const r = outcomes(o, item, pool, [...omens]), bone = r.op === "bone";
-  const gone = r.lose.length ? `<h4>${t(r.op === "fracture" ? "outLock" : "outLose")}</h4>${r.lose.map((x) => `<div class="mod"><span class="m">${x.m.hid ? t("simHid") : esc(line(modText(x.m)))}</span> <small class="dim">${pct(x.p)}</small></div>`).join("")}` : "";
+  const gone = r.lose.length ? `<h4>${r.op === "fracture" ? t("outLock") : o.del?.n > 1 ? t("outLoseN", Math.min(o.del.n, r.lose.length)) : t("outLose")}</h4>${r.lose.map((x) => `<div class="mod"><span class="m">${x.m.hid ? t("simHid") : esc(line(modText(x.m)))}</span> <small class="dim">${pct(x.p)}</small></div>`).join("")}` : "";
   const side = (l) => { const a = l.filter((x) => x.only), b = l.filter((x) => !x.only); return `${a.length ? `<p class="small dim">${t("outSure")}</p>${a.map(mod).join("")}` : ""}${b.length ? a.length ? `<details><summary class="small dim">${t("outRest", b.length)}</summary>${b.map(mod).join("")}</details>` : b.map(mod).join("") : ""}`; };
   const add = r.add.length ? `<p class="small dim">${t(r.own ? "outOwn" : "outNew")} · ${t(bone ? "outBone" : r.op === "mark" ? "outMark" : "outChance")}${o.odd ? ` · ${t("outOdd")}` : ""}</p>${o.same && !r.own ? `<p class="small warn">${t("outSame")}</p>` : ""}${cols(r.add, side)}` : "";
   const txt = (x) => esc(line(x.m ? modText(x.m) : x.t)), ups = r.ups.length ? `<h4>${t("outUps")}</h4>${r.ups.map((x) => `<div class="mod"><span class="dim">${txt(x.from)}</span> → <span class="m">${txt(x.to)}</span>${x.p == null ? "" : ` <small class="dim">${pct(x.p)}</small>`}</div>`).join("")}` : "";
@@ -163,6 +167,8 @@ function omenBox() {
 }
 // สรุปผลสั้น ๆ ของ Omen
 const omKey = (o) => o.lich ? "lich" : ["twice", "lowest", "same", "cat", "light", "rot", "again", "bless", "sanct", "change"].find((k) => o[k]) || (["chaos", "annul", "essenceP"].includes(o.op) ? "del" : o.op === "alchemy" ? "max" : "add") + o.side;
+const autos = () => AUTO.filter((o) => (!o.kind || o.kind === pool.kind) && (!o.on || fitsClass(o, st.cls)));
+const autoBox = (btn) => { const l = autos(); return l.length ? `<h3>${t("autoTitle")}</h3><p class="dim small">${t("autoNote")}${l.some((o) => o.unsure) ? ` ${t("autoMin")}` : ""}</p>${withPeek(l.map((o) => o.name), `<div class="orbs">${l.map(btn).join("")}</div>`)}` : ""; };
 function play() {
   const btn = (o) => {
     const ok = canUse(o.op, item, pool, omenFor(o.op, [...omens]), o), p = priceOf(o.name);
@@ -182,11 +188,11 @@ function play() {
       ${ess ? `<h3>${pool.cap ? "Liquid Emotion" : "Essence / Alloy"}</h3><div class="tools"><select id="ess" aria-label="Essence">${[["Essence", essences.filter((e) => !e.alloy)], ["Alloy", essences.filter((e) => e.alloy && !e.liquid)], ["Liquid Emotion", essences.filter((e) => e.liquid)]].filter(([, l]) => l.length).map(([k, l]) => `<optgroup label="${k}">${l.map((e) => `<option value="${esc(e.name)}" ${e === ess ? "selected" : ""}>${esc(gt(e.name))}</option>`).join("")}</optgroup>`).join("")}</select>
         <button data-ess="${esc(ess.name)}" ${canUse(ess.op, item, pool, eo, ess.mods) ? "" : "disabled"}>${t("simUse")} ${priceOf(ess.name) == null ? `<small>${t("simNoPrice")}</small>` : price(priceOf(ess.name))}</button>${ask(ess.name)}</div>${withPeek(essences.map((e) => e.name), "")}
         <p class="small m">${ess.mods.map((m) => esc(line(m.m.t))).join(" / ")} <span class="dim">${t(ess.op === "essence" ? "simEssMagic" : "simEssRare")}</span></p>` : ""}
-      ${plusBox("plusForge", ["mark"])}${plusBox("plusFlux", ["flux"])}${plusBox("plusVaal", ["vaal", "arch", "sacrifice"])}${plusBox("plusLock", ["lock"])}
+      ${autoBox(btn)}${plusBox("plusForge", ["mark"])}${plusBox("plusFlux", ["flux"])}${plusBox("plusVaal", ["vaal", "arch", "sacrifice"])}${plusBox("plusLock", ["lock"])}
       ${omenBox()}</div></div>`;
 }
 function useOrb(name) {
-  const o = [...ORBS, ...BONES, ...PLUS, ...essences].find((x) => x.name === name), om = o.alloy ? [] : omenFor(o.op, [...omens]), opt = { min: o.min || 0, omens: om, mods: o.mods || o };
+  const o = [...ORBS, ...BONES, ...PLUS, ...AUTO, ...essences].find((x) => x.name === name), om = o.alloy ? [] : omenFor(o.op, [...omens]), opt = { min: o.min || 0, omens: om, mods: o.mods || o };
   if (item.fore != null && o.op !== "mark") {            // เห็นผลก่อน แล้วค่อยตัดสินใจ; ผลเดิมเสมอจนกว่าไอเทมจะเปลี่ยน
     const next = { ...item, mods: item.mods.map((m) => ({ ...m })), fore: null };
     if (apply(o.op, next, pool, { ...opt, rng: foreseen(item.fore, name + om.map((x) => x.name)) })) sight = { name, item: next, om };

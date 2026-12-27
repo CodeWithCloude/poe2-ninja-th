@@ -3,6 +3,7 @@
 // Desecrate / Omen: กฎจาก poe2wiki (Desecrated modifier, Omen of ... › Mechanics)
 // เกมไม่เปิดเผยน้ำหนักของ mod: สุ่มชนิด mod เท่ากันทุกชนิด แล้วสุ่ม Tier เท่ากัน
 
+import { canAuto, doAuto } from "./craftauto.js";
 import { AFTER, PLUS, canPlus, doPlus } from "./craftplus.js";
 
 const tier = (name, op, min) => ({ name, op, min });
@@ -28,6 +29,15 @@ export const OMENS = [
   { name: "Omen of Sinistral Annulment", op: "annul", side: "p" }, { name: "Omen of Dextral Annulment", op: "annul", side: "s" }, { name: "Omen of Greater Annulment", op: "annul", twice: true },
   { name: "Omen of Corruption", op: "vaal", change: true },
 ];
+// ของใหม่ที่อ่านกฎจากคำอธิบายในไฟล์เกม (craftauto.js): orbs แสดงแยกหมวด, omens เข้ากลุ่มเดิม; กฎที่เปลี่ยนแทนของเดิม
+export const AUTO = [];
+export function learn({ orbs, omens }, hand) {
+  AUTO.length = 0; for (let i = OMENS.length; i--;) if (OMENS[i].auto && !OMENS[i].was) OMENS.splice(i, 1);
+  for (const o of [...orbs, ...omens]) {
+    const old = hand.find((x) => x.name === o.name);
+    if (old) { const was = old.was || { ...old }, min = was.min; for (const k of Object.keys(old)) delete old[k]; Object.assign(old, { ...o, ...(min != null ? { min } : {}), was }); } else if (omens.includes(o)) OMENS.push(o); else AUTO.push(o);
+  }
+}
 export const orb = (name) => ORBS.find((o) => o.name === name);
 // กระดูกที่ใช้ Desecrate: Gnawed ใช้ได้ถึง ilvl 64, Ancient การันตี mod เลเวล 40 ขึ้นไป
 export const BONES = ["Jawbone", "Rib", "Collarbone"].flatMap((k) => [{ name: `Gnawed ${k}`, op: "bone", kind: k, max: 64 }, { name: `Preserved ${k}`, op: "bone", kind: k }, { name: `Ancient ${k}`, op: "bone", kind: k, min: 40 }])
@@ -194,6 +204,7 @@ export function canUse(op, item, pool, omens = [], mods = null) {
     case "divine": return bless ? !sanct && !!item.imp?.length : sanct ? r === "r" : item.mods.length > 0 || !!item.imp?.length;
     case "fracture": return r === "r" && crackable(item).length >= 4 && !item.mods.some((m) => m.locked);
     case "bone": return r === "r" && !item.mods.some((m) => m.des) && !(mods?.max < pool.ilvl) && !(lich && ["Rib", "Cranium"].includes(mods?.kind)) && (!!options(pool, item, side).length || removable(item, side).length > 0);
+    case "auto": return canAuto(item, pool, mods);
     default: return canPlus(op, item, pool, mods);
   }
 }
@@ -218,7 +229,7 @@ export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = 
       break;
     }
     case "chaos": removeMod(item, rng, side, lowest); addMod(pool, item, rng, min); break;
-    case "annul": removeMod(item, rng, side, false, light); if (twice) removeMod(item, rng, side, false, light); break;
+    case "annul": removeMod(item, rng, side, lowest, light); if (twice) removeMod(item, rng, side, lowest, light); break;
     case "essence": case "essenceP": {
       const m = pick(essOptions(op, item, mods, side), rng);
       if (op === "essence") item.rarity = "r"; else removeMod(item, rng, mustSide(item, m) || side);
@@ -242,6 +253,7 @@ export function apply(op, item, pool, { min = 0, omens = [], mods = null, rng = 
       item.mods.push(hidden(g, { min, lich, odd: mods?.odd }));
       break;
     }
+    case "auto": doAuto(item, pool, mods, rng); break;
     default: doPlus(op, item, pool, mods, rng, change);
   }
   return true;
@@ -397,7 +409,7 @@ export function simulate(method, pool, goal, priceOf, { runs = 1000, ms = 400, b
       const use = (name, omens = []) => {
         if ((++n & 255) === 0 && now() > end) throw new Stop();
         const o = orb(name) || ess.get(name);
-        if (!apply(o.op, item, pool, { min: o.min || 0, mods: o.op === "bone" ? o : o.mods, omens: omens.map((x) => OMENS.find((y) => y.name === x)), rng })) return false;
+        if (!apply(o.op, item, pool, { min: o.min || 0, mods: o.mods || o, omens: omens.map((x) => OMENS.find((y) => y.name === x)), rng })) return false;
         [name, ...omens].forEach(charge);
         return true;
       };
