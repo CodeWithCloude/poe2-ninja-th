@@ -7,6 +7,7 @@ import { readBeside, readThai } from "./thaiocr.js";
 import { covered, fromCopied, matchScan, rowValue, scanTotal } from "./match.js";
 import { liveRate } from "./pricing.js";
 import * as itemview from "./itemview.js";
+import * as wealth from "./wealth.js";
 
 export const popup = location.hash === "#popup";
 const KEYS = ["", ...Array.from({ length: 9 }, (_, i) => `F${i + 2}`)];
@@ -25,11 +26,16 @@ export function render(el) {
     <label class="drop" id="drop" tabindex="0"><input type="file" accept="image/*" id="sfile" hidden>${t("scanPaste")}</label><div id="sres"></div>`;
   el.onclick = (e) => {
     if (e.target.id === "snap") desk().scan_now();
+    if (e.target.dataset.act === "wsave") { wealth.saveScan(cur); return paint(); }
     if (e.target.dataset.act === "itcraft") return itemview.send(cur.view, popup);
-    const o = e.target.closest("[data-off]"); if (o) { const r = cur.rows[+o.dataset.off]; r.off = !r.off; r.edited = true; paint(); }
+    const o = e.target.closest("[data-off]"); if (o) { const r = cur.rows[+o.dataset.off]; r.off = !r.off; r.edited = true; cur.saved = null; paint(); }
   };
+  el.oninput = (e) => { if (e.target.id === "wplace") cur.place = e.target.value; };
   el.onchange = async (e) => {
     const d = e.target.dataset;
+    if (e.target.id === "wplace") { cur.add = false; return paint(); }
+    if (e.target.id === "wadd") { cur.add = e.target.checked; return; }
+    if (cur && (d.qty || d.pick)) cur.saved = null;      // แก้ผลหลังบันทึก: ให้บันทึกใหม่ได้
     if (cur?.view && itemview.change(cur.view, e.target)) return paint();
     if (e.target.id === "skey") { prefs.scanKey = e.target.value; savePrefs(); await setKey(); render(root); }
     else if (e.target.id === "scopy") { prefs.copyPop = e.target.checked; savePrefs(); desk().copy_watch(prefs.copyPop); }
@@ -131,7 +137,7 @@ function paint() {
   const el = root && $("#sres", root); if (!el) return;
   if (!cur) { el.innerHTML = popup ? `<p class="dim">${t("scanBusy")}</p>` : ""; return; }
   const on = cur.rows.filter((r) => !r.off);
-  el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows, cur.live))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>`
+  el.innerHTML = `${cur.rows.length ? `${on.length > 1 ? `<div class="dim">${t("scanTotal", on.length)}</div><div class="total">${price(scanTotal(cur.rows, cur.live))}</div>` : ""}<table class="found"><tbody>${cur.rows.map(row).join("")}</tbody></table>${cur.text ? "" : wealth.saveBox(cur)}`
     : cur.view ? itemview.view(cur.view) : cur.busy ? "" : cur.text ? `<p>${S.ready ? t("copyNone", esc(cur.none)) : t("loading")}</p>` : `<p>${t("scanNone")}</p>`}
     ${cur.busy ? `<p class="dim">${cur.wait ? t("scanIcons", num(cur.wait)) : t("scanBusy")}</p>` : ""}
     ${cur.nameErr || cur.picErr || cur.thErr ? `<p class="small warn">${esc(cur.nameErr || cur.picErr || cur.thErr)}</p>` : ""}

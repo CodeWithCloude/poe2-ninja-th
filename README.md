@@ -47,6 +47,7 @@
 | `js/pricing.js` | การคำนวณทั้งหมด (จับคู่ราคา รวมราคา Build แจ้งเตือน) |
 | `js/craft.js` | กฎของ Orb / Omen / Desecrate (กระดูก) และตัวจำลองต้นทุน (ทุก mod ออกเท่ากัน เพราะเกมไม่เปิดเผยน้ำหนัก) |
 | `js/itemtext.js` `js/itemview.js` | อ่านของ Rare / Magic จาก Ctrl+C: จับคู่ mod กับ Tier, ลิงก์เว็บเทรด, ส่งเข้าตัวจำลอง |
+| `js/wealth.js` `js/wealthcalc.js` | มูลค่าคลัง: บันทึกยอดจาก F4 กราฟ และกำไรแยกจากของ / ราคาตลาด (เก็บใน localStorage `wealth`) |
 | `js/itemedit.js` | คัสตอมไอเทมในตัวจำลองคราฟ |
 | `trade.py` | รหัส mod ของเว็บเทรดทางการ (ไม่ค้นหรือดึงราคาเอง) |
 | `guaranteed.py` | Essence / Alloy / Liquid ใหม่หลังแพตช์: ดึงตาราง mod จาก poe2db เอง เก็บใน `newcraft.json` |

@@ -176,3 +176,8 @@ a.btn { padding: 6px 16px; background: var(--ink); color: #1a1f20; font-weight: 
 .roll { display: block; height: 3px; margin-top: 4px; background: var(--line); max-width: 220px; } .roll i { display: block; height: 100%; background: var(--mod); }
 .edmod { border-bottom: 1px solid #303a3c; padding: 6px 0; } .edmod select { flex: 1; min-width: 0; } .edmod input[type=range] { flex: 0 1 180px; accent-color: #cfc6b0; } #editor textarea { margin: 8px 0; } #edlist .two > div { max-height: 320px; overflow-y: auto; }
 .itv .found td:first-child { width: 30px; } .itv .found input { width: 16px; }
+
+/* มูลค่าคลัง */
+.kpis { display: flex; flex-wrap: wrap; gap: 12px 44px; align-items: flex-start; } .kpis > div { min-width: 150px; } .kpi { font: 600 24px var(--name); margin: 6px 0 2px; } #main section > .chart { max-width: none; margin: 10px 0; }
+.wsave { border-top: 1px solid var(--line); padding: 8px 0; } .wsave #wplace { flex: 1 1 140px; min-width: 0; width: auto; max-width: 260px; } .wsave label { display: block; margin-top: 6px; }
+.chart .cross[hidden] { display: none; }

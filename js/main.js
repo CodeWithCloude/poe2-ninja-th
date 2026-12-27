@@ -15,9 +15,10 @@ import * as scan from "./scan.js";
 import * as sim from "./sim.js";
 import * as update from "./update.js";
 import * as watch from "./watch.js";
+import * as wealth from "./wealth.js";
 import * as words from "./words.js";
 
-const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], scan: ["tabScan", scan], cost: ["tabCost", cost], plan: ["tabPlan", plan], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], convert: ["tabConvert", convert], help: ["tabHelp", help] };
+const TABS = { prices: ["tabPrices", prices], movers: ["tabMovers", movers], scan: ["tabScan", scan], cost: ["tabCost", cost], plan: ["tabPlan", plan], sim: ["tabSim", sim], classes: ["tabClasses", classes], watch: ["tabWatch", watch], wealth: ["tabWealth", wealth], convert: ["tabConvert", convert], help: ["tabHelp", help] };
 const POLL = 20000;
 let info = null, problem = "", job = 0, waiting = "";
 
