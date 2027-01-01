@@ -33,6 +33,8 @@ export const maxLevel = (skill) => Math.max(1, ...skill.parts.map((p) => p.lv[p.
 // ---------- ค้นหา ----------
 const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’‘`]/g, "");
 export const hayOf = (...parts) => plain(parts.flat(Infinity).filter(Boolean).join(" "));
+// ข้อความอังกฤษ + คำแปล (tr) ของแต่ละบรรทัด ให้ค้นได้ทั้งสองภาษา
+export const withThai = (list, tr) => (list || []).filter(Boolean).flatMap((s) => { const x = tr(s); return x && x !== s ? [s, x] : [s]; });
 // ทุกคำที่พิมพ์ต้องอยู่ในข้อความ
 export const matches = (hay, q) => plain(q).trim().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 
@@ -60,4 +62,17 @@ export function priceIndex(items) {
     m.get(i.n).push(i);
   }
   return { base, uniq };
+}
+
+// Unique บน poe.ninja ที่ไฟล์เกมยังไม่มี -> แถวใหม่ { n, c, img }
+// หมวด: ชั้นของฐาน (เช่น "One Hand Mace") ถ้าหมวด Unique ของไฟล์เกมมีชื่อที่เป็นส่วนหนึ่งของมัน (เช่น "Mace") ใช้ชื่อนั้น จะได้อยู่หมวดเดียวกับชิ้นอื่น; ไม่รู้จักฐานเลย -> ""
+export function missingUniques(D, uniq) {
+  const known = new Set(D.uniques.map((u) => u.n)), ucls = [...new Set(D.uniques.map((u) => u.c))], base = new Map(D.items.map((r) => [r.n, r.c]));
+  const out = [];
+  for (const [n, list] of uniq) {
+    if (known.has(n)) continue;
+    const c = list.map((i) => base.get(i.b)).find(Boolean) || "";
+    out.push({ n, c: ucls.includes(c) ? c : ucls.find((u) => c.split(" ").includes(u)) || c, img: list.find((i) => i.img)?.img || "" });
+  }
+  return out;
 }

@@ -4,6 +4,7 @@ import { hasDict, hay, setDict, setThai } from "./gametext.js";
 import { addNames, setLang, t } from "./i18n.js";
 import * as classes from "./classes.js";
 import * as convert from "./convert.js";
+import { grant } from "./dbtext.js";
 import * as cost from "./cost.js";
 import * as find from "./find.js";
 import * as help from "./help.js";
@@ -53,7 +54,7 @@ function status() {
     + (info.failed.length ? ` · <span class="bad">${t("failed", info.failed.map((c) => t(c)).join(", "))}</span>` : "") + (problem ? ` · <span class="bad">${esc(problem)}</span>` : "");
 }
 
-const addHay = () => { for (const i of S.items) i.h = plain(hay(i.n, i.b, ...(i.mods || []))); };
+const addHay = () => { for (const i of S.items) i.h = plain(hay(i.n, i.b, ...(i.mods || []), ...(i.gs || []).map((g) => grant(g[0]).name))); };
 let asking = false, textAt = 0;
 // ข้อความเกมภาษาไทย: โหลดครั้งเดียว ระหว่างรอแสดงอังกฤษไปก่อน
 async function loadThai() {

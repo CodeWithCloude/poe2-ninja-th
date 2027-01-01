@@ -1,12 +1,12 @@
 // แท็บไอเทม: ไอเทมทั้งเกมแยกหมวด กดแถวดูรายละเอียด (ข้อมูลจาก dbdata.py ราคาจาก poe.ninja)
 import { $, S, api, esc, link, num, prefs, price, tradeUrl } from "./core.js";
-import { gt, hasDict } from "./gametext.js";
+import { gt, hasDict, th } from "./gametext.js";
 import { t } from "./i18n.js";
-import { aps, grant, hayOf, icon, labelled, matches, metres, nameFirst, pct, pick, priceIndex, range, secs } from "./dbtext.js";
+import { aps, grant, hayOf, icon, labelled, matches, metres, nameFirst, pct, pick, missingUniques, priceIndex, range, secs, withThai } from "./dbtext.js";
 import { find as openSkill } from "./skills.js";
 
 const f = { q: "", cat: "", sort: "", dir: 1, show: 60, open: null };
-let root, D = null, rows = [], hayKey = "", P = { base: new Map(), uniq: new Map() };
+let root, D = null, rows = [], core = [], extraKey = "", hayKey = "", P = { base: new Map(), uniq: new Map() };
 const isTh = () => prefs.lang === "th";
 const GROUP = { gWeapon1: () => t("gWeapon1"), gWeapon2: () => t("gWeapon2"), gOffhand: () => t("gOffhand"), gArmour: () => t("gArmour"), gJewellery: () => t("gJewellery"), gFlask: () => t("gFlask"),
   gJewel: () => t("gJewel"), gSocket: () => t("gSocket"), gCurrency: () => t("gCurrency"), gEndgame: () => t("gEndgame"), gQuest: () => t("gQuest"), gOther: () => t("gOther") };
@@ -39,21 +39,35 @@ function variant(i) {
     ${rowsOf([...pr, rq.length ? [t("requires"), rq.join(", ")] : i.lv ? [t("requires"), t("reqLevel", i.lv)] : null, gs.length ? [t("grantSkill"), gs.join(", ")] : null].filter(Boolean))}
     ${i.mods?.length ? `<ul>${i.mods.map((m, k) => `<li>${esc(gt(m))}${star(opt.has(k))}</li>`).join("")}</ul>` : ""}${any ? `<p class="dim small">${t("uOptional")}</p>` : ""}`;
 }
-const cls = (c) => pick(D.classes[c], isTh()) || c || "";
+const cls = (c) => pick(D.classes[c], isTh()) || c || t("gOther");      // Unique ใหม่ที่ยังไม่รู้จักฐาน -> "อื่น ๆ"
 const nm = (r) => (isTh() && r.t) || r.n;
 const dmgLine = (r) => (r.dmg || []).map(([k, a, b]) => `${(DMG[k] || (() => k))()} ${a}–${b}`);
 const props = (r) => Object.entries(r.p || {}).filter(([k]) => !SKIP_PROP.has(k)).map(([k, v]) => PROP[k] ? PROP[k](v) : [k, typeof v === "object" ? JSON.stringify(v) : v]);
 
 function build() {
-  rows = [...D.items.map((r) => ({ ...r })), ...D.uniques.map((r) => ({ ...r, u: 1 }))];
-  rows.forEach((r, i) => { r.id = i; });
+  core = [...D.items.map((r) => ({ ...r })), ...D.uniques.map((r) => ({ ...r, u: 1 }))];
+  core.forEach((r, i) => { r.id = i; });
+  rows = core; extraKey = ""; hayKey = "";
 }
+// Unique ที่ poe.ninja มีแต่ไฟล์เกม (RePoE) ยังไม่มี เช่นของลีคใหม่: เติมเป็นแถวเอง หมวดดูจากฐานของชิ้นนั้น
+// คืน true เมื่อรายชื่อเปลี่ยน (ต้องวาดจำนวนในแถบหมวดใหม่)
+function extras() {
+  const add = missingUniques(D, P.uniq), key = add.map((r) => r.n + r.c).join("|");
+  if (key === extraKey) return false;
+  extraKey = key; hayKey = "";
+  rows = [...core, ...add.map((r, i) => ({ ...r, u: 1, id: core.length + i }))];
+  if (f.open >= core.length) f.open = null;
+  return true;
+}
+// ข้อความจาก poe.ninja เป็นอังกฤษล้วน ต้องใส่คำแปลไทยลงไปด้วย ไม่งั้นค้น mod / สกิลของ Unique เป็นไทยไม่เจอ (th แปลเสมอ ไม่ขึ้นกับภาษาที่แสดง)
+const both = (l) => withThai(l, th);
+const ninjaHay = (i) => [both([i.b, ...(i.mods || []), ...(i.gs || []).map((g) => grant(g[0]).name)]), (i.gs || []).map((g) => g[0])];
 // ข้อความค้นหามีทั้งอังกฤษและไทย สร้างใหม่เมื่อพจนานุกรมไทยมาถึง
 function hays() {
   const key = `${hasDict()}${S.items.length}${S.league}`;      // Unique ค้นจาก mod และสกิลของ poe.ninja ได้ด้วย
   if (key === hayKey) return;
   hayKey = key;
-  for (const r of rows) r.h = hayOf(r.u && sold(r).map((i) => [i.b, i.mods, (i.gs || []).map((g) => g[0])]), r.n, r.t, D.classes[r.c], r.d, r.use, r.m, (r.m || []).map(gt), r.g, (r.a || []).map((a) => [a[1], a[2]]), r.ai?.[1], r.f);
+  for (const r of rows) r.h = hayOf(r.u && sold(r).map(ninjaHay), r.n, r.t, D.classes[r.c], r.d, r.use, both(r.m), r.g, (r.a || []).map((a) => [a[1], a[2]]), r.ai?.[1], r.f);
 }
 
 export function render(el) {
@@ -72,7 +86,7 @@ const inCat = (r, c) => !c || (c === "u" ? r.u : c[0] === "u" ? r.u && r.c === c
 function draw() {
   const el = root, n = {};
   for (const r of rows) { const k = (r.u ? "u:" : "c:") + r.c; n[k] = (n[k] || 0) + 1; }
-  const ucls = [...new Set(D.uniques.map((u) => u.c))];
+  const ucls = [...new Set(rows.filter((r) => r.u).map((u) => u.c))];
   const opts = [["", t("all"), 0], ...D.groups.flatMap(([g, cs]) => [["g:" + g, GROUP[g]?.() || g, 1], ...cs.map((c) => ["c:" + c, cls(c), 2])]), ["u", t("gUnique"), 1], ...ucls.map((c) => ["u:" + c, cls(c), 2])];
   el.innerHTML = `<div class="market db"><div class="cats">${opts.map(([v, label, lv]) => `<button data-cat="${esc(v)}" class="l${lv}" aria-pressed="${f.cat === v}">${esc(label)}${lv === 2 ? `<small>${num(n[v] || 0)}</small>` : ""}</button>`).join("")}</div>
     <div><div class="tools"><input type="search" id="q" placeholder="${t("dbSearch")}" aria-label="${t("dbSearch")}" value="${esc(f.q)}"></div>
@@ -135,7 +149,9 @@ function detail(r) {
 
 export function update() {
   if (!D || !root?.isConnected || !$("#list", root)) return;
-  P = priceIndex(S.items); hays();
+  P = priceIndex(S.items);
+  if (extras()) return draw();      // draw เรียก update อีกรอบ รอบนั้นรายชื่อไม่เปลี่ยนแล้ว
+  hays();
   const val = (r) => f.sort === "n" ? nm(r).toLowerCase() : f.sort === "l" ? r.l ?? r.q?.[0] ?? -1 : f.sort === "v" ? cheapest(r) ?? -Infinity : 0;
   let all = rows.filter((r) => inCat(r, f.cat) && matches(r.h, f.q));
   if (f.sort) all.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * f.dir);
@@ -144,7 +160,7 @@ export function update() {
   $("#list", root).innerHTML = `<p class="dim small">${t("found", num(all.length))}</p>` + (!all.length ? `<p>${t("dbNone")}</p>` : `<div class="scroll"><table>
     <thead><tr>${th("n", t("item"))}${th("l", t("dropLevel"), "num")}<th class="opt">${t("dbBrief")}</th>${th("v", t("price"), "num")}</tr></thead>
     <tbody>${all.slice(0, f.show).map((r) => `<tr class="item" data-k="${r.id}" tabindex="0" aria-expanded="${f.open === r.id}">
-      <td><div class="it">${r.i ? `<img src="${esc(icon(r.i))}" alt="" loading="lazy">` : ""}<div><span class="nm ${r.u ? "u" : ""}">${esc(nm(r))}</span><small>${esc(cls(r.c))}</small></div></div></td>
+      <td><div class="it">${r.img || r.i ? `<img src="${esc(r.img || icon(r.i))}" alt="" loading="lazy">` : ""}<div><span class="nm ${r.u ? "u" : ""}">${esc(nm(r))}</span><small>${esc(cls(r.c))}</small></div></div></td>
       <td class="num">${r.l ?? "–"}</td><td class="opt small">${esc(brief(r))}</td><td class="num">${price(cheapest(r))}</td></tr>${f.open === r.id ? `<tr class="more"><td colspan="4">${detail(r)}</td></tr>` : ""}`).join("")}</tbody></table></div>
     ${all.length > f.show ? `<p><button id="more">${t("more")}</button></p>` : ""}`);
 }

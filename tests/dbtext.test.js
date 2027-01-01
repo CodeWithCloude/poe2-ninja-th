@@ -1,7 +1,7 @@
 // ตัวช่วยของแท็บไอเทม / สกิล (js/dbtext.js)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aps, at, costValue, grant, hayOf, labelled, icon, levelIndex, matches, maxLevel, metres, nameFirst, pct, pick, priceIndex, range, secs, unpack } from "../js/dbtext.js";
+import { aps, at, costValue, grant, hayOf, labelled, icon, levelIndex, matches, maxLevel, metres, nameFirst, pct, pick, priceIndex, range, secs, unpack, missingUniques, withThai } from "../js/dbtext.js";
 
 test("ข้อความตามภาษา: ไม่มีไทยใช้อังกฤษ", () => {
   assert.equal(pick(["Rings", "แหวน"], true), "แหวน");
@@ -51,4 +51,16 @@ test("สกิลที่ไอเทมให้ และบรรทัด�
   assert.deepEqual(grant("Level 19 Starborn Onslaught"), { name: "Starborn Onslaught", lv: "19", max: 19 });
   assert.deepEqual(grant("Something new"), { name: "Something new", lv: "", max: 0 });      // รูปแบบใหม่ยังแสดงชื่อได้
   assert.deepEqual([labelled("Physical Damage: (248-298)-(416-499)"), labelled("Level: 65"), labelled("No colon")], [["Physical Damage", "(248-298)-(416-499)"], ["Level", "65"], ["No colon", ""]]);
+});
+test("ค้น mod ของ Unique เป็นไทยได้: ข้อความ poe.ninja เป็นอังกฤษ ต้องมีคำแปลอยู่ในข้อความค้นหาด้วย", () => {
+  const tr = (s) => ({ "Consume a Soul when you Hit an exposed enemy": "กลืนกินวิญญาณ 1 ดวง เมื่อคุณปะทะศัตรู" })[s] || s;
+  const h = hayOf(withThai(["Consume a Soul when you Hit an exposed enemy", "No Thai yet", "", null], tr));
+  assert.ok(matches(h, "กลืนกินวิญญาณ") && matches(h, "consume soul") && matches(h, "no thai"));
+  assert.deepEqual(withThai(["A"], (s) => s), ["A"]);      // ไม่มีคำแปล ไม่ใส่ซ้ำ
+  assert.deepEqual(withThai(undefined, tr), []);
+});
+test("Unique ที่มีบน poe.ninja แต่ไฟล์เกมยังไม่มี ถูกเติมเป็นแถว พร้อมหมวดจากฐาน", () => {
+  const D = { uniques: [{ n: "Old", c: "Mace" }, { n: "Hand", c: "Gloves" }], items: [{ n: "Construct Hammer", c: "One Hand Mace" }, { n: "Tethering Bands", c: "Gloves" }, { n: "Vase Relic", c: "Relic" }] };
+  const uniq = new Map([["Old", [{ b: "Construct Hammer" }]], ["Goldshaper", [{ b: "Construct Hammer", img: "x.png" }]], ["The Master's Reach", [{ b: "Tethering Bands" }]], ["The Desperate Alliance", [{ b: "Vase Relic" }]], ["Brand New", [{ b: "Unknown Base" }]]]);
+  assert.deepEqual(missingUniques(D, uniq), [{ n: "Goldshaper", c: "Mace", img: "x.png" }, { n: "The Master's Reach", c: "Gloves", img: "" }, { n: "The Desperate Alliance", c: "Relic", img: "" }, { n: "Brand New", c: "", img: "" }]);
 });
