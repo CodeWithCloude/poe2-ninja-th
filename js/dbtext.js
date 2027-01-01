@@ -43,6 +43,14 @@ export function nameFirst(list, q, names) {
   const rank = (r) => Math.min(...names(r).filter(Boolean).map((n) => { const h = plain(n); return h === w ? 0 : h.startsWith(w) ? 1 : matches(h, q) ? 2 : 3; }), 3);
   return list.map((r, i) => [rank(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 }
+// "Level (14-18) Perfect Draw" จาก poe.ninja -> { name, lv: "14-18", max: 18 }; รูปแบบอื่นคืนทั้งข้อความเป็นชื่อ
+export function grant(text) {
+  const m = /^Level \(?(\d+)(?:-(\d+))?\)? (.+)$/.exec(text);
+  return m ? { name: m[3], lv: m[2] ? `${m[1]}-${m[2]}` : m[1], max: +(m[2] || m[1]) } : { name: text, lv: "", max: 0 };
+}
+// "Physical Damage: (248-298)-(416-499)" -> [ป้าย, ค่า]
+export const labelled = (text) => { const i = text.indexOf(": "); return i < 0 ? [text, ""] : [text.slice(0, i), text.slice(i + 2)]; };
+
 // ราคาจาก poe.ninja แยกตามชื่อ: Unique แยกจากของทั่วไป เพราะชื่อซ้ำกันได้
 export function priceIndex(items) {
   const base = new Map(), uniq = new Map();

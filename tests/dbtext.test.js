@@ -1,7 +1,7 @@
 // ตัวช่วยของแท็บไอเทม / สกิล (js/dbtext.js)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aps, at, costValue, hayOf, icon, levelIndex, matches, maxLevel, metres, nameFirst, pct, pick, priceIndex, range, secs, unpack } from "../js/dbtext.js";
+import { aps, at, costValue, grant, hayOf, labelled, icon, levelIndex, matches, maxLevel, metres, nameFirst, pct, pick, priceIndex, range, secs, unpack } from "../js/dbtext.js";
 
 test("ข้อความตามภาษา: ไม่มีไทยใช้อังกฤษ", () => {
   assert.equal(pick(["Rings", "แหวน"], true), "แหวน");
@@ -45,4 +45,10 @@ test("ผลค้นหา: ชื่อตรงทั้งคำ > ขึ้
   assert.deepEqual(nameFirst(list, " Exalted  orb ", (r) => [r.n, r.t]).map((r) => r.n), ["Exalted Orb", "Exalted Orb Shard", "Crusader's Exalted Orb", "Hunter's Exalted Orb", "Note"]);
   assert.deepEqual(nameFirst(list, "ออร์บ", (r) => [r.n, r.t])[0].n, "Exalted Orb");
   assert.equal(nameFirst(list, "  ", (r) => [r.n]), list);
+});
+test("สกิลที่ไอเทมให้ และบรรทัดค่าของไอเทมจาก poe.ninja", () => {
+  assert.deepEqual(grant("Level (14-18) Perfect Draw"), { name: "Perfect Draw", lv: "14-18", max: 18 });
+  assert.deepEqual(grant("Level 19 Starborn Onslaught"), { name: "Starborn Onslaught", lv: "19", max: 19 });
+  assert.deepEqual(grant("Something new"), { name: "Something new", lv: "", max: 0 });      // รูปแบบใหม่ยังแสดงชื่อได้
+  assert.deepEqual([labelled("Physical Damage: (248-298)-(416-499)"), labelled("Level: 65"), labelled("No colon")], [["Physical Damage", "(248-298)-(416-499)"], ["Level", "65"], ["No colon", ""]]);
 });

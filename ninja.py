@@ -53,7 +53,16 @@ def norm_exchange(cat, d):
     return out
 
 
+FMT = 2      # รูปแบบของรายการที่เก็บในแคช: เพิ่มฟิลด์แล้วต้องเพิ่มเลข แคชเก่าจะถูกดึงใหม่ทันทีแทนที่จะรอรอบถัดไป
+
+
+def _texts(line, key):
+    """บรรทัดจาก poe.ninja -> [[ข้อความ, 1 ถ้ามีเฉพาะบางชิ้น], ...]"""
+    return [[clean(m["text"]), int(bool(m.get("optional")))] for m in line.get(key) or [] if m.get("text")]
+
+
 def norm_stash(cat, d):
+    """mods = implicit + explicit; gs = สกิลที่ไอเทมให้, pr = ค่าของไอเทม, rq = ความต้องการ, mo = ลำดับของ mod ที่มีเฉพาะบางชิ้น, fl = ข้อความบรรยาย"""
     out = []
     for l in d.get("lines", []):
         if l.get("primaryValue") is None:
@@ -63,7 +72,10 @@ def norm_stash(cat, d):
         out.append({"k": f"{cat}:{l.get('detailsId')}:{l.get('id')}", "cat": cat, "n": l["name"],
                     "b": l.get("baseType") or "", "img": l.get("icon"), "v": l["primaryValue"],
                     "cnt": l.get("listingCount") or 0, "cor": bool(l.get("corrupted")),
-                    "ch": ch, "sp": sp, "mods": mods, "lv": l.get("levelRequired")})
+                    "ch": ch, "sp": sp, "mods": mods, "lv": l.get("levelRequired"),
+                    **{k: v for k, v in (("gs", _texts(l, "grantedSkillModifiers")), ("pr", _texts(l, "propertyModifiers")), ("rq", _texts(l, "requirementModifiers")),
+                                         ("mo", [n for n, m in enumerate(m for g in ("implicitModifiers", "explicitModifiers") for m in l.get(g) or []) if m.get("optional")]),
+                                         ("fl", clean(l.get("flavourText")))) if v}})
     return out
 
 
@@ -124,7 +136,7 @@ class Ninja:
         with self.fetch_lock:
             old = self.data.get(league) or self._load(league)
             new = old and {c[0] for c in self.menu.list} - set(old["cats"]) - set(old["failed"])      # เว็บเพิ่งเพิ่มหมวด
-            if old and not new and time.time() - old["checked"] < (RETRY if old["failed"] else REFRESH):
+            if old and not new and old.get("fmt") == FMT and time.time() - old["checked"] < (RETRY if old["failed"] else REFRESH):
                 self.data[league] = old
                 return old
             cats, times = dict(old["cats"]) if old else {}, dict(old["times"]) if old else {}
@@ -140,7 +152,7 @@ class Ninja:
             cats = {c[0]: cats[c[0]] for c in got if c[0] in cats}       # เรียงตามเว็บ หมวดที่เว็บเลิกแล้วหายไปเอง
             ok = len(failed) < len(got)
             state = {"league": league, "checked": now, "updated": now if ok else (old or {}).get("updated", 0),
-                     "rates": rates, "cats": cats, "times": times, "failed": failed}
+                     "rates": rates, "cats": cats, "times": times, "failed": failed, "fmt": FMT}
             with self.lock:
                 self.data[league] = state
             if ok:

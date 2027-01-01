@@ -11,6 +11,13 @@ const ATTR = { r: "Str", g: "Dex", b: "Int", w: "–" };
 const nm = (r) => (isTh() && r.t) || r.n;
 const tag = (g) => pick(D.tags[g], isTh()) || g;
 
+// แท็บอื่นเรียกเพื่อเปิดสกิลนี้ (เช่นสกิลที่ไอเทมให้) แล้วสลับมาแท็บสกิล
+export function find(name, level) {
+  Object.assign(f, { q: name, kind: "", tag: "", attr: "", craft: "", open: null, show: 60, want: name });
+  if (level) f.level = level;
+  dispatchEvent(new CustomEvent("goto", { detail: "skills" }));
+}
+
 export function render(el) {
   root = el;
   if (D) return draw();
@@ -115,6 +122,7 @@ function detail(r) {
 
 export function update() {
   if (!D || !root?.isConnected || !$("#list", root)) return;
+  if (f.want) { const r = rows.find((x) => x.n === f.want); f.open = r ? r.id : null; f.want = null; }
   const val = (r) => f.sort === "n" ? nm(r).toLowerCase() : f.sort === "k" ? r.k : r.tier ?? 0;
   const hits = rows.filter((r) => (!f.kind || r.k === f.kind) && (!f.tag || r.g.includes(f.tag)) && (!f.attr || r.c === f.attr) && (!f.craft || (r.ct || []).some((c) => c[0] === f.craft)) && matches(r.h, f.q))
     .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * f.dir);

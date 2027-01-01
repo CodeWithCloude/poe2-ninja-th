@@ -1,6 +1,7 @@
 // แท็บราคา: ค้นหา กรอง เรียง กดแถวดูราคาย้อนหลังและ mod
 import { $, S, api, change, esc, link, nameCell, num, price, spark, tradeUrl } from "./core.js";
 import { chart } from "./chart.js";
+import { grant } from "./dbtext.js";
 import { gt } from "./gametext.js";
 import { t } from "./i18n.js";
 import { fillPairs, pairCell } from "./pairs.js";
@@ -49,7 +50,7 @@ function onList(e) {
 const detail = (i) => {
   const h = history(i), u = i.cat.startsWith("Unique");
   return `<tr class="more"><td colspan="6"><div class="tip ${u ? "" : "c"}"><header>${esc(gt(i.n))}${i.b ? `<br>${esc(gt(i.b))}` : ""}</header>
-    ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(gt(m))}</li>`).join("")}</ul>` : ""}${pairCell(i)}
+    ${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(gt(m))}</li>`).join("")}</ul>` : ""}${i.gs?.length ? `<p>${t("grantSkill")}: ${i.gs.map((g) => esc(gt(grant(g[0]).name)) + (grant(g[0]).lv ? ` (${t("reqLevel", grant(g[0]).lv)})` : "")).join(", ")}</p>` : ""}${pairCell(i)}
     <div class="hist"></div>${h.length ? `<table><caption>${t("perDay")}</caption>${h.map((v, k) => `<tr><td class="dim">${t("day", h.length - 1 - k)}</td><td class="num">${price(v)}</td></tr>`).reverse().join("")}</table>` : ""}
     ${i.cnt != null ? link(tradeUrl(i), t("trade")) : ""}</div></td></tr>`;
 };

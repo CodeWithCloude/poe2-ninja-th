@@ -40,6 +40,24 @@ class Art(unittest.TestCase):
         self.assertEqual([dbdata.ART("Art/2DArt/SkillIcons/4k/.dds"), dbdata.ART(None), dbdata.ART("")], ["", "", ""])
 
 
+class NinjaUnique(unittest.TestCase):
+    """ของ Unique จาก poe.ninja: เก็บสกิลที่ให้ ค่าของไอเทม และความต้องการไว้ด้วย (ninja.norm_stash)"""
+
+    def test_fields(self):
+        import ninja
+        line = {"id": 1, "detailsId": "makoto", "name": "Makoto", "baseType": "Cursed Blade", "primaryValue": 5, "levelRequired": 65, "flavourText": "A deal\r\nwas struck.",
+                "implicitModifiers": [{"text": "(10-20)% increased [ParriedDebuff|Parried Debuff] Magnitude", "optional": False}],
+                "explicitModifiers": [{"text": "Fangs inflict [Bleeding]", "optional": True}],
+                "propertyModifiers": [{"text": "[Physical] Damage: (248-298)-(416-499)", "optional": False}, {"text": "[Chaos] Damage: 19-29", "optional": True}],
+                "requirementModifiers": [{"text": "[Strength|Str]: (47-79)", "optional": False}],
+                "grantedSkillModifiers": [{"text": "Level (14-18) Perfect Draw", "optional": False}]}
+        i = ninja.norm_stash("UniqueWeapons", {"lines": [line, {"id": 2, "name": "Plain", "primaryValue": 1}]})
+        self.assertEqual(i[0]["mods"], ["(10-20)% increased Parried Debuff Magnitude", "Fangs inflict Bleeding"])
+        self.assertEqual((i[0]["gs"], i[0]["rq"], i[0]["mo"], i[0]["fl"]), ([["Level (14-18) Perfect Draw", 0]], [["Str: (47-79)", 0]], [1], "A deal\nwas struck."))
+        self.assertEqual(i[0]["pr"], [["Physical Damage: (248-298)-(416-499)", 0], ["Chaos Damage: 19-29", 1]])
+        self.assertFalse({"gs", "pr", "rq", "mo", "fl"} & set(i[1]))      # ไม่มีข้อมูล = ไม่มีคีย์
+
+
 class Damage(unittest.TestCase):
     P = {"physical_damage_min": 10, "physical_damage_max": 20}
 

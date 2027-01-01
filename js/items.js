@@ -2,7 +2,8 @@
 import { $, S, api, esc, link, num, prefs, price, tradeUrl } from "./core.js";
 import { gt, hasDict } from "./gametext.js";
 import { t } from "./i18n.js";
-import { aps, hayOf, icon, matches, metres, nameFirst, pct, pick, priceIndex, range, secs } from "./dbtext.js";
+import { aps, grant, hayOf, icon, labelled, matches, metres, nameFirst, pct, pick, priceIndex, range, secs } from "./dbtext.js";
+import { find as openSkill } from "./skills.js";
 
 const f = { q: "", cat: "", sort: "", dir: 1, show: 60, open: null };
 let root, D = null, rows = [], hayKey = "", P = { base: new Map(), uniq: new Map() };
@@ -19,6 +20,25 @@ const PROP = {
   charges_max: (v) => [t("pCharges"), v], charges_per_use: (v) => [t("pPerUse"), v],
 };
 const SKIP_PROP = new Set(["physical_damage_min", "physical_damage_max"]);      // แสดงเป็นบรรทัดความเสียหายแล้ว
+// ป้ายค่าของไอเทมที่ poe.ninja ส่งมาเป็นอังกฤษ -> ไทย; ป้ายที่ยังไม่รู้จักแสดงตามที่ได้มา
+const LABEL = { "Physical Damage": () => t("pDamage", t("dPhysical")), "Fire Damage": () => t("pDamage", t("dFire")), "Cold Damage": () => t("pDamage", t("dCold")), "Lightning Damage": () => t("pDamage", t("dLightning")),
+  "Chaos Damage": () => t("pDamage", t("dChaos")), "Critical Hit Chance": () => t("pCrit"), "Attacks per Second": () => t("pAps"), "Reload Time": () => t("pReload"), Armour: () => t("pArmour"),
+  "Evasion Rating": () => t("pEvasion"), "Energy Shield": () => t("pEs"), "Runic Ward": () => t("pWard"), "Block chance": () => t("pBlock"), Spirit: () => t("pSpirit"), Level: () => t("pLevel") };
+const label = (s) => LABEL[s]?.() || s;
+const star = (opt) => opt ? " *" : "";
+// สกิลที่ไอเทมให้ -> ปุ่มเปิดในแท็บสกิล
+const skillBtn = (name, lv = "", max = 0) => `<button class="link" data-skill="${esc(name)}" data-lv="${max}">${esc(gt(name))}</button>${lv ? ` (${t("reqLevel", lv)})` : ""}`;
+// ค่าของ Unique 1 แบบจาก poe.ninja: ค่าของไอเทม ความต้องการ สกิลที่ให้ mod
+function variant(i) {
+  const rowsOf = (list) => list.length ? `<table>${list.map(([a, b]) => `<tr><td class="dim">${esc(a)}</td><td>${b}</td></tr>`).join("")}</table>` : "";
+  const opt = new Set(i.mo || []), any = [...(i.pr || []), ...(i.rq || []), ...(i.gs || [])].some((x) => x[1]) || opt.size;
+  const pr = (i.pr || []).map(([s, o]) => { const [a, b] = labelled(s); return [label(a), esc(b) + star(o)]; });
+  const rq = (i.rq || []).map(([s, o]) => { const [a, b] = labelled(s); return `${esc(label(a))} ${esc(b)}${star(o)}`; });
+  const gs = (i.gs || []).map(([s, o]) => { const g = grant(s); return skillBtn(g.name, g.lv, g.max) + star(o); });
+  return `<p>${esc(i.b ? gt(i.b) : "")} · ${price(i.v)} · ${link(tradeUrl(i), t("trade"))}</p>
+    ${rowsOf([...pr, rq.length ? [t("requires"), rq.join(", ")] : i.lv ? [t("requires"), t("reqLevel", i.lv)] : null, gs.length ? [t("grantSkill"), gs.join(", ")] : null].filter(Boolean))}
+    ${i.mods?.length ? `<ul>${i.mods.map((m, k) => `<li>${esc(gt(m))}${star(opt.has(k))}</li>`).join("")}</ul>` : ""}${any ? `<p class="dim small">${t("uOptional")}</p>` : ""}`;
+}
 const cls = (c) => pick(D.classes[c], isTh()) || c || "";
 const nm = (r) => (isTh() && r.t) || r.n;
 const dmgLine = (r) => (r.dmg || []).map(([k, a, b]) => `${(DMG[k] || (() => k))()} ${a}–${b}`);
@@ -30,10 +50,10 @@ function build() {
 }
 // ข้อความค้นหามีทั้งอังกฤษและไทย สร้างใหม่เมื่อพจนานุกรมไทยมาถึง
 function hays() {
-  const key = `${hasDict()}`;
+  const key = `${hasDict()}${S.items.length}${S.league}`;      // Unique ค้นจาก mod และสกิลของ poe.ninja ได้ด้วย
   if (key === hayKey) return;
   hayKey = key;
-  for (const r of rows) r.h = hayOf(r.n, r.t, D.classes[r.c], r.d, r.use, r.m, (r.m || []).map(gt), r.g, (r.a || []).map((a) => [a[1], a[2]]), r.ai?.[1], r.f);
+  for (const r of rows) r.h = hayOf(r.u && sold(r).map((i) => [i.b, i.mods, (i.gs || []).map((g) => g[0])]), r.n, r.t, D.classes[r.c], r.d, r.use, r.m, (r.m || []).map(gt), r.g, (r.a || []).map((a) => [a[1], a[2]]), r.ai?.[1], r.f);
 }
 
 export function render(el) {
@@ -70,7 +90,8 @@ function draw() {
 
 function onList(e) {
   if (e.target.closest("a")) return;
-  const sort = e.target.closest("[data-sort]"), row = e.target.closest("tr.item");
+  const sort = e.target.closest("[data-sort]"), row = e.target.closest("tr.item"), sk = e.target.closest("[data-skill]");
+  if (sk) return openSkill(sk.dataset.skill, +sk.dataset.lv || 0);
   if (sort) { const k = sort.dataset.sort; f.dir = f.sort === k ? -f.dir : k === "v" ? -1 : 1; f.sort = k; }
   else if (e.target.closest("#more")) f.show += 100;
   else if (row) f.open = f.open === +row.dataset.k ? null : +row.dataset.k;
@@ -94,16 +115,16 @@ function brief(r) {
 }
 
 function detail(r) {
-  const th = isTh(), rowsOf = (list) => list.length ? `<table>${list.map(([a, b]) => `<tr><td class="dim">${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table>` : "";
+  const th = isTh(), rowsOf = (list) => list.length ? `<table>${list.map(([a, b, html]) => `<tr><td class="dim">${esc(a)}</td><td>${html ? b : esc(b)}</td></tr>`).join("")}</table>` : "";
   const head = `<header>${esc(nm(r))}${nm(r) !== r.n ? `<br><small>${esc(r.n)}</small>` : ""}<br><small>${esc(cls(r.c))}</small></header>`;
   if (r.u) {
     const s = sold(r);
-    return `<div class="tip">${head}${s.length ? s.map((i) => `<p>${esc(i.b ? gt(i.b) : "")}${i.lv ? ` · ${t("reqLevel", i.lv)}` : ""} · ${price(i.v)} · ${link(tradeUrl(i), t("trade"))}</p>${i.mods?.length ? `<ul>${i.mods.map((m) => `<li>${esc(gt(m))}</li>`).join("")}</ul>` : ""}`).join("")
-      : `<p class="dim">${t("uNoData")} ${link(tradeUrl({ n: r.n, u: true }), t("trade"))}</p>`}${r.f ? `<p class="flav">${esc(pick(r.f, th))}</p>` : ""}</div>`;
+    const fl = r.f ? pick(r.f, th) : s.find((i) => i.fl)?.fl;      // ข้อความบรรยาย: ไฟล์เกมก่อน ไม่มีค่อยใช้ของ poe.ninja
+    return `<div class="tip">${head}${s.length ? s.map(variant).join("<hr>") : `<p class="dim">${t("uNoData")} ${link(tradeUrl({ n: r.n, u: true }), t("trade"))}</p>`}${fl ? `<p class="flav">${esc(fl)}</p>` : ""}</div>`;
   }
   const q = r.q || [0, 0, 0, 0], req = [q[0] && t("reqLevel", q[0]), q[1] && `${q[1]} Str`, q[2] && `${q[2]} Dex`, q[3] && `${q[3]} Int`].filter(Boolean);
   const main = [...(r.dmg || []).map(([k, a, b]) => [t("pDamage", (DMG[k] || (() => k))()), `${a}–${b}`]), ...props(r)];
-  const info = [req.length && [t("requires"), req.join(", ")], [t("dropLevel"), r.l], r.s && [t("stack"), r.s], [t("invSize"), `${r.z[0]}×${r.z[1]}`], r.g && [t("grantSkill"), r.g.map(gt).join(", ")]].filter(Boolean);
+  const info = [req.length && [t("requires"), req.join(", ")], [t("dropLevel"), r.l], r.s && [t("stack"), r.s], [t("invSize"), `${r.z[0]}×${r.z[1]}`], r.g && [t("grantSkill"), r.g.map((g) => skillBtn(g)).join(", "), 1]].filter(Boolean);
   const aug = r.a ? `${r.a.map(([tg, en, tx]) => `<p class="dim">${esc(pick(tg, th))}</p><ul>${(th && tx.length ? tx : en).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`).join("")}
     ${rowsOf([[t("augType"), pick(r.ai[1], th)], r.ai[0] ? [t("requires"), t("reqLevel", r.ai[0])] : null, r.ai[2][0] ? [t("augLimit"), pick(r.ai[2], th)] : null].filter(Boolean))}` : "";
   const s = sold(r);
@@ -114,7 +135,7 @@ function detail(r) {
 
 export function update() {
   if (!D || !root?.isConnected || !$("#list", root)) return;
-  hays(); P = priceIndex(S.items);
+  P = priceIndex(S.items); hays();
   const val = (r) => f.sort === "n" ? nm(r).toLowerCase() : f.sort === "l" ? r.l ?? r.q?.[0] ?? -1 : f.sort === "v" ? cheapest(r) ?? -Infinity : 0;
   let all = rows.filter((r) => inCat(r, f.cat) && matches(r.h, f.q));
   if (f.sort) all.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * f.dir);
