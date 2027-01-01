@@ -6,6 +6,7 @@
 /api/craft             ฐาน + mod สำหรับจำลองคราฟ (RePoE)
 /api/plan              Passive Tree + คลาส + Gem สำหรับวางแผน Build (RePoE)
 /api/text              ข้อความเกมภาษาไทย (RePoE)
+/api/items, /api/skills   ฐานข้อมูลไอเทม / สกิลทั้งเกม (dbdata.py)
 /api/tradestats        รหัส mod ของเว็บเทรด ใช้ทำลิงก์ค้นหา (trade.py)
 /api/history (POST)    ประวัติราคา {league, keys}
 /api/pairs   (POST)    ราคาตรงแยกตามเงินที่รับ {league, keys} (pairs.py)
@@ -26,6 +27,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import dbdata
 import gametext
 import guaranteed
 import pairs
@@ -58,6 +60,8 @@ ninja = Ninja(USER / "cache", on_prices)
 game = GameData(USER)
 plan = GameData(USER, "plan", 1, plandata.SOURCES, plandata.compact)
 thai = GameData(USER, "thai", 3, gametext.SOURCES, gametext.compact, gametext.OPTIONAL)
+items_db = GameData(USER, "items", 1, dbdata.ITEM_SOURCES, dbdata.compact_items)
+skills_db = GameData(USER, "skills", 1, dbdata.SKILL_SOURCES, dbdata.compact_skills)
 extra = guaranteed.Extra(USER / "newcraft.json", ROOT / "js")
 money = pairs.Pairs()
 stats = trade.Trade(USER / "tradestats.json")
@@ -109,13 +113,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, thai.get())
             if u.path == "/api/plan":
                 return self.send(200, plan.get())
+            if u.path == "/api/items":
+                return self.send(200, items_db.get())
+            if u.path == "/api/skills":
+                return self.send(200, skills_db.get())
             if u.path == "/api/prices":
                 return self.prices(q)
         except (ConnectionError, BrokenPipeError):
             return None
         except Exception as e:  # noqa: BLE001
             print("request failed:", ascii(e))
-            return self.send(502, {"error": "errCraft" if u.path in ("/api/craft", "/api/plan", "/api/text") else "errNinja"})
+            return self.send(502, {"error": "errCraft" if u.path in ("/api/craft", "/api/plan", "/api/text", "/api/items", "/api/skills") else "errNinja"})
         return self.static(u.path)
 
     def prices(self, q):

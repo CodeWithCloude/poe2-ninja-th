@@ -181,3 +181,10 @@ a.btn { padding: 6px 16px; background: var(--ink); color: #1a1f20; font-weight: 
 .kpis { display: flex; flex-wrap: wrap; gap: 12px 44px; align-items: flex-start; } .kpis > div { min-width: 150px; } .kpi { font: 600 24px var(--name); margin: 6px 0 2px; } #main section > .chart { max-width: none; margin: 10px 0; }
 .wsave { border-top: 1px solid var(--line); padding: 8px 0; } .wsave #wplace { flex: 1 1 140px; min-width: 0; width: auto; max-width: 260px; } .wsave label { display: block; margin-top: 6px; }
 .chart .cross[hidden] { display: none; }
+
+/* แท็บไอเทม / สกิล */
+.db .cats button.l1 { color: var(--ink); font-weight: 600; margin-top: 6px; } .db .cats button.l2 { padding-left: 20px; } .db .cats small { margin-left: auto; color: var(--dim); }
+.db .tip { text-align: left; max-width: 640px; } .db .tip header { text-align: center; } .db .tip header small { font: 13px/1.3 var(--thai); color: var(--dim); }
+.db .tip table { margin: 10px 16px; } .db .tip td { text-align: left; vertical-align: top; } .db .tip p { margin: 8px 16px; } .db .tip .desc { white-space: pre-line; }
+.db .tip h3, .db .tip h4 { margin: 14px 16px 2px; } .db .tip h4 { font-size: 14px; color: var(--dim); font-weight: 400; } .db .tip li { white-space: pre-line; }
+.db .flav { color: #af6025; font-style: italic; white-space: pre-line; text-align: center; } .db #lvl { width: min(320px, 60%); vertical-align: middle; } .db .it small { display: block; }
